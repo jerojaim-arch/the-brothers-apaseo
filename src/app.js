@@ -23,6 +23,12 @@ const PRESETS = {
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
 const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
+const LETRAS = ['XS', 'CH', 'S', 'M', 'G', 'L', 'XG', 'XL', '2XL', 'XXL', '3XL', 'Ajustable'];
+// Números de menor a mayor, luego letras en su orden, luego lo demás.
+function ordenTallas(ts) {
+  const k = t => { const n = parseFloat(t); if (!isNaN(n) && /^\d/.test(t)) return [0, n]; const i = LETRAS.indexOf(t); return i >= 0 ? [1, i] : [2, 0]; };
+  return ts.sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || a.localeCompare(b); });
+}
 const MARCAS_TENIS = ['Nike', 'Jordan', 'Adidas', 'New Balance', 'On Cloud', 'Louis Vuitton', 'Christian Louboutin', 'Converse'];
 // Marca de un tenis para el filtro: Jordan va aparte de Nike; reconoce también por el nombre del modelo.
 function marcaTenis(p) {
@@ -359,7 +365,11 @@ function viewStock() {
   if (!cortes.includes(S.corte)) S.corte = '';
   const marcas = S.cat === 'Tenis' ? [...new Set(all.filter(p => p.cat === 'Tenis').map(marcaTenis).filter(Boolean))].sort((a, b) => (MARCAS_TENIS.indexOf(a) + 1 || 99) - (MARCAS_TENIS.indexOf(b) + 1 || 99) || a.localeCompare(b)) : [];
   if (!marcas.includes(S.marca)) S.marca = '';
-  const list = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && (!S.marca || marcaTenis(p) === S.marca) && matches(p, S.q))
+  const base = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && (!S.marca || marcaTenis(p) === S.marca) && matches(p, S.q));
+  // Tallas con piezas entre lo que se está viendo
+  const tallas = ordenTallas([...new Set(base.flatMap(p => tallasDe(p).filter(t => Number((p.stock || {})[t]) > 0)))]);
+  if (!tallas.includes(S.talla)) S.talla = '';
+  const list = base.filter(p => !S.talla || Number((p.stock || {})[S.talla]) > 0)
     .sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
   const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
   const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
@@ -374,6 +384,7 @@ function viewStock() {
   <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => all.some(p => p.cat === c))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
   ${marcas.length > 1 ? `<div class="chips scroll cortes sub" role="group" aria-label="Marca">${['', ...marcas].map(c => `<button class="chip${c === S.marca ? ' on' : ''}" data-act="marca" data-c="${esc(c)}">${esc(c || 'Todas las marcas')}</button>`).join('')}</div>` : ''}
   ${cortes.length ? `<div class="chips scroll cortes sub" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
+  ${tallas.length > 1 ? `<div class="chips scroll sub tallas" role="group" aria-label="Talla">${['', ...tallas].map(t => `<button class="chip${t === S.talla ? ' on' : ''}" data-act="talla" data-c="${esc(t)}">${esc(t || 'Todas las tallas')}</button>`).join('')}</div>` : ''}
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
@@ -381,7 +392,7 @@ function viewStock() {
 }
 function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
-  const pills = tl.map(t => [t, Number((p.stock || {})[t]) || 0]).filter(([, n]) => n > 0).map(([t, n]) => `<span class="tpill">${esc(t)} – <b>${n}</b></span>`).join('');
+  const pills = tl.map(t => [t, Number((p.stock || {})[t]) || 0]).filter(([, n]) => n > 0).map(([t, n]) => `<span class="tpill${S.talla === t ? ' on' : ''}">${esc(t)} – <b>${n}</b></span>`).join('');
   const agot = !p.tachado && !tot;
   return `<button class="card glass${p.tachado ? ' tach' : ''}${agot ? ' agot' : ''}" data-act="prod" data-id="${esc(p.id)}">
     <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
@@ -588,8 +599,9 @@ document.addEventListener('click', async e => {
   if (bub) { const m = bub.parentElement, on = !m.classList.contains('sel'); document.querySelectorAll('.msg.sel').forEach(x => x.classList.remove('sel')); m.classList.toggle('sel', on); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; S.marca = ''; render(); }
+  if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; S.marca = ''; S.talla = ''; render(); }
   else if (a === 'marca') { S.marca = b.dataset.c; render(); }
+  else if (a === 'talla') { S.talla = b.dataset.c; render(); }
   else if (a === 'corte') { S.corte = b.dataset.c; render(); }
   else if (a === 'dia') { const [y, m, d] = S.dia.split('-').map(Number); const nd = new Date(y, m - 1, d + Number(b.dataset.d)); if (hoyStr(nd) <= hoyStr()) { S.dia = hoyStr(nd); watchVentas(); render(); } }
   else if (a === 'prod') sheetProducto(id);
