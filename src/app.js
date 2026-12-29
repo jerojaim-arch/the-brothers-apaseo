@@ -71,7 +71,6 @@ store.onUser(async u => {
   if (!USERS[who]) { await store.logout(); showLogin('Este usuario no tiene acceso a la app.'); return; }
   S.user = u; S.who = who; S.rol = USERS[who];
   $('login').hidden = true; $('app').hidden = false;
-  $('me').textContent = NOMBRE[who];
   document.body.dataset.rol = S.rol;
   startData();
   go(location.hash.slice(1) || 'hoy');
@@ -184,24 +183,19 @@ function viewHoy() {
   const resumen = CATS.filter(c => porCat[c]).map(c => `<span class="pill">${esc(plural(c, porCat[c]))}</span>`).join('') || '<span class="mute">Sin ventas todavía.</span>';
   const vend = Object.entries(porVend).map(([u, t]) => `<div class="row"><span>${esc(NOMBRE[u] || u)}</span><b>${money(t)}</b></div>`).join('');
   return `
-  <div class="head">
-    <h1>${esHoy ? 'Ventas de hoy' : 'Ventas'}</h1>
-    <div class="daynav">
-      <button class="chip sm" data-act="dia" data-d="-1" aria-label="Día anterior">‹</button>
-      <input type="date" id="dia" value="${S.dia}" max="${hoyStr()}" aria-label="Día">
-      <button class="chip sm" data-act="dia" data-d="1" aria-label="Día siguiente" ${esHoy ? 'disabled' : ''}>›</button>
-    </div>
+  <div class="daynav">
+    <button class="chip" data-act="dia" data-d="-1" aria-label="Día anterior">‹</button>
+    <label class="dlabel"><span class="cap">${esc(esHoy ? 'Hoy' : diaTxt(S.dia))}</span><input type="date" id="dia" value="${S.dia}" max="${hoyStr()}" aria-label="Elegir día"></label>
+    <button class="chip" data-act="dia" data-d="1" aria-label="Día siguiente" ${esHoy ? 'disabled' : ''}>›</button>
   </div>
-  <p class="mute cap">${esc(diaTxt(S.dia))}</p>
   <div class="stats">
     <div class="stat glass"><small>Total vendido</small><strong>${money(total)}</strong></div>
     <div class="stat glass"><small>Piezas</small><strong>${piezas}</strong></div>
   </div>
-  <section class="glass box"><h2>Lo que salió</h2><div class="pills">${resumen}</div></section>
-  ${vend ? `<section class="glass box"><h2>Por vendedor</h2>${vend}</section>` : ''}
-  ${can.vender() ? `<button class="btn big" data-act="venta">+ Registrar venta</button>` : ''}
-  <h2 class="sec">Ventas (${vs.length})</h2>
-  <div class="list">${vs.map(cardVenta).join('') || '<p class="empty">No hay ventas este día.</p>'}</div>`;
+  ${can.vender() ? `<button class="btn big" data-act="venta">+ Venta</button>` : ''}
+  ${vs.length ? `<section class="glass box"><h2>Lo que salió</h2><div class="pills">${resumen}</div></section>
+  ${Object.keys(porVend).length > 1 ? `<section class="glass box"><h2>Por vendedor</h2>${vend}</section>` : ''}
+  <div class="list">${vs.map(cardVenta).join('')}</div>` : '<p class="empty">Sin ventas.</p>'}`;
 }
 function cardVenta(v) {
   const items = (v.items || []).map(it => {
@@ -243,18 +237,18 @@ function viewStock() {
   const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
   const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
   return `
-  <div class="head"><h1>Stock</h1>${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
+
   <div class="stats">
     <div class="stat glass"><small>Modelos</small><strong>${all.length}</strong></div>
     <div class="stat glass"><small>Piezas</small><strong>${piezas}</strong></div>
     <div class="stat glass"><small>Agotados</small><strong>${agot}</strong></div>
   </div>
-  <input class="search" id="q" type="search" placeholder="Buscar modelo, color, marca…" value="${esc(S.q)}" aria-label="Buscar">
+  <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
   <div class="chips scroll" id="cats">${['Todo', ...CATS].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
-  ${S.ready.productos && !all.length ? `<p class="empty">Todavía no hay productos.${can.editar() ? ' Agrega uno con “+ Producto” o carga el catálogo desde la pestaña Más.' : ''}</p>` : ''}
+  ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
-  ${S.ready.productos && all.length && !list.length ? '<p class="empty">No hay productos con ese filtro.</p>' : ''}`;
+  ${S.ready.productos && all.length && !list.length ? '<p class="empty">Nada con esa búsqueda.</p>' : ''}`;
 }
 function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
@@ -275,9 +269,8 @@ function viewPedidos() {
   const list = S.pedidos.filter(p => p.estado === S.pedEst).sort((a, b) => (store.toDate(b.fecha) || 0) - (store.toDate(a.fecha) || 0));
   const cnt = e => S.pedidos.filter(p => p.estado === e).length;
   return `
-  <div class="head"><h1>Pedidos</h1>${can.crear() ? '<button class="btn" data-act="pedido">+ Pedido</button>' : ''}</div>
-  <p class="mute">Lo que piden los clientes.</p>
-  <div class="chips scroll">${PED_EST.map(([k, l]) => `<button class="chip sm${k === S.pedEst ? ' on' : ''}" data-act="pedest" data-e="${k}">${l} (${cnt(k)})</button>`).join('')}</div>
+  ${can.crear() ? '<button class="btn wide" data-act="pedido">+ Pedido de cliente</button>' : ''}
+  <div class="chips scroll">${PED_EST.map(([k, l]) => `<button class="chip${k === S.pedEst ? ' on' : ''}" data-act="pedest" data-e="${k}">${l} ${cnt(k)}</button>`).join('')}</div>
   <div class="list">${list.map(cardPedido).join('') || '<p class="empty">Nada por aquí.</p>'}</div>`;
 }
 function cardPedido(o) {
@@ -336,22 +329,20 @@ function viewSurtir() {
     return sh + (it.k === 'req' ? bubbleReq(it.o) : it.k === 'evt' ? bubbleEvt(it.o) : bubbleMsg(it.o));
   }).join('');
   return `
-  <div class="head"><h1>Chat</h1></div>
-  <p class="mute">Jero, Kilan y Daniel. Lo que hay que resurtir también se pide aquí.</p>
   <div class="chips scroll">
-    <button class="chip sm${S.soloAbiertos ? '' : ' on'}" data-act="chatall">Todo</button>
-    <button class="chip sm${S.soloAbiertos ? ' on' : ''}" data-act="chatopen">Resurtidos abiertos (${abiertos.length})</button>
+    <button class="chip${S.soloAbiertos ? '' : ' on'}" data-act="chatall">Todo</button>
+    <button class="chip${S.soloAbiertos ? ' on' : ''}" data-act="chatopen">Por resurtir ${abiertos.length}</button>
   </div>
-  <div class="chat">${html || `<p class="empty">${S.soloAbiertos ? 'No hay nada pendiente de resurtir.' : 'Todavía no hay mensajes. Escribe el primero.'}</p>`}</div>
+  <div class="chat">${html || `<p class="empty">${S.soloAbiertos ? 'Nada por resurtir.' : 'Sin mensajes.'}</p>`}</div>
   <form class="composer" id="cform" autocomplete="off">
     ${can.crear() ? '<button type="button" class="cbtn" data-act="surtir" aria-label="Pedir resurtido de un producto" title="Pedir resurtido">📦</button>' : ''}
-    <textarea id="cmsg" rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje">${esc(S.draft)}</textarea>
+    <textarea id="cmsg" rows="1" placeholder="Mensaje" aria-label="Mensaje">${esc(S.draft)}</textarea>
     <button type="submit" class="csend" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
   </form>`;
 }
 function bubbleMsg(m) {
   const me = m.de === S.who;
-  return `<div class="msg ${me ? 'me' : 'them'}">
+  return `<div class="msg ${me ? 'me' : 'them'}${me || can.borrar() ? ' canDel' : ''}">
     ${me ? '' : `<span class="who">${esc(NOMBRE[m.de] || m.de)}</span>`}
     <div class="bub">${esc(m.texto)}<span class="hr">${esc(horaTxt(m.fecha) || 'enviando…')}</span></div>
     ${me || can.borrar() ? `<button class="delmsg" data-act="delmsg" data-id="${esc(m.id)}" aria-label="Borrar mensaje">Borrar</button>` : ''}
@@ -395,29 +386,26 @@ function enviarMensaje() {
 function viewMas() {
   const topic = S.ntfy && S.ntfy[S.who];
   return `
-  <h1>Más</h1>
-  <section class="glass box"><h2>${esc(NOMBRE[S.who])}</h2><p class="mute">${ROLTXT[S.rol]} · usuario <b>${esc(S.who)}</b></p>
+  <section class="glass box"><h2>${esc(NOMBRE[S.who])} · ${ROLTXT[S.rol]}</h2>
     <button class="btn ghost" data-act="logout">Cerrar sesión</button></section>
   <section class="glass box"><h2>Notificaciones</h2>
-    <p>Para que te lleguen avisos aunque la app esté cerrada:</p>
     <ol class="steps">
-      <li>Instala la app <b>ntfy</b> (App Store o Play Store). Es gratis.</li>
-      <li>Ábrela, toca <b>+</b> y en <b>Topic</b> pega este código:</li>
+      <li>Instala <b>ntfy</b> (Play Store o App Store).</li>
+      <li>Toca <b>+</b> y pega este código:</li>
     </ol>
     ${topic ? `<div class="code"><code id="topic">${esc(topic)}</code><button class="btn sm" data-act="copytopic">Copiar</button></div>
-    <ol class="steps" start="3"><li>Dale <b>Subscribe</b>. Listo.</li></ol>
-    <button class="btn ghost" data-act="probar">Mandarme un aviso de prueba</button>
-    <p class="mute sm">No compartas este código: quien lo tenga puede ver tus avisos.</p>`
-      : '<p class="mute">Preparando… abre esta pestaña de nuevo en un momento.</p>'}
+    <ol class="steps" start="3"><li>Dale <b>Subscribe</b>.</li></ol>
+    <button class="btn ghost" data-act="probar">Probar aviso</button>
+    <p class="mute">Este código es solo tuyo.</p>`
+      : '<p class="mute">Cargando…</p>'}
   </section>
   ${S.rol === 'admin' ? `
   <section class="glass box"><h2>Catálogo</h2>
-    <p class="mute">Carga el archivo de catálogo que te pasé (fotos, nombres y precios).</p>
     <label class="btn ghost file">Cargar catálogo<input type="file" id="imp" accept=".json,application/json" hidden></label>
     <button class="btn ghost" data-act="exp">Descargar respaldo</button>
     <p id="imp-msg" class="mute"></p>
   </section>` : ''}
-  <p class="mute sm center">The Brothers · Apaseo el Grande</p>`;
+`;
 }
 
 /* ============ eventos de las vistas ============ */
@@ -438,6 +426,8 @@ function bindView() {
   }
 }
 document.addEventListener('click', async e => {
+  const bub = e.target.closest('.msg.canDel .bub');
+  if (bub) { const m = bub.parentElement, on = !m.classList.contains('sel'); document.querySelectorAll('.msg.sel').forEach(x => x.classList.remove('sel')); m.classList.toggle('sel', on); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'cat') { S.cat = b.dataset.c; render(); }
@@ -534,19 +524,18 @@ function sheetProducto(id) {
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     ${p.img ? `<div class="bigwrap${p.tachado ? ' tach' : ''}"><img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">${p.tachado ? XMARK : ''}</div>` : ''}
     <h2 class="t2">${esc(p.nombre)}</h2>
-    ${p.tachado ? `<p class="tachnote">✕ Tachado del stock${p.tachadoPor ? ' por ' + esc(p.tachadoPor) : ''}</p>` : ''}
+    ${p.tachado ? `<p class="tachnote">✕ Tachado${p.tachadoPor ? ' · ' + esc(NOMBRE[p.tachadoPor] || p.tachadoPor) : ''}</p>` : ''}
     <p class="mute">${esc([p.cat, p.marca, p.color].filter(Boolean).join(' · '))}</p>
     <p class="price lg">${p.precio ? money(p.precio) : 'Sin precio'}${p.minimo && S.rol !== 'jefe' ? ` <small class="mute">mínimo ${money(p.minimo)}</small>` : ''}</p>
     ${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
-    <h3>Stock por talla</h3>
-    ${tl.length ? `<div class="tgrid">${tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<div class="tcell${n ? '' : ' out'}"><span>${esc(t)}</span><b>${n}</b></div>`; }).join('')}</div>` : '<p class="mute">Sin tallas registradas.</p>'}
-    <p class="mute">Total: <b>${stockTotal(p)}</b> piezas</p>
+    <h3>Stock · ${stockTotal(p)} pzs</h3>
+    ${tl.length ? `<div class="tgrid">${tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<div class="tcell${n ? '' : ' out'}"><span>${esc(t)}</span><b>${n}</b></div>`; }).join('')}</div>` : ''}
     <div class="acts col">
-      ${can.crear() ? `<button class="btn ok" id="pr">+ Resurtir (sumar piezas)</button>` : ''}
+      ${can.crear() ? `<button class="btn ok" id="pr">+ Resurtir</button>` : ''}
       ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
-      ${can.crear() ? `<button class="btn ghost" id="pp">Hacer pedido de cliente</button><button class="btn ghost" id="ps">Pedir reabastecer</button>` : ''}
+      ${can.crear() ? `<button class="btn ghost" id="pp">Pedido de cliente</button><button class="btn ghost" id="ps">Pedir resurtido</button>` : ''}
       ${can.editar() ? `<button class="btn ghost" id="pe">Editar producto y stock</button>` : ''}
-      <button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X (ya hay otra vez)' : '✕ Tachar del stock'}</button>
+      <button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X' : '✕ Tachar'}</button>
     </div>`, body => {
     const on = (i, f) => { const el = body.querySelector('#' + i); if (el) el.onclick = f; };
     on('pv', () => sheetVenta(p.id)); on('pp', () => sheetPedido(p.id)); on('ps', () => sheetSurtir(p.id)); on('pe', () => sheetEditar(p.id));
@@ -570,13 +559,12 @@ function sheetResurtir(id) {
   const abiertos = S.surtir.filter(o => o.pid === p.id && (o.estado === 'pendiente' || o.estado === 'pedido'));
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    <div class="vitem" style="margin-top:34px">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b><small>Tienes ${stockTotal(p)} pzs</small></div></div>
+    <div class="vitem" style="margin-top:34px">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b></div></div>
     <h2 class="t2">Resurtir</h2>
-    <p class="mute">Toca + por cada pieza que llegó. Se suma a lo que ya hay.</p>
     <div id="rrows" class="steps-list"></div>
     <div class="chips wrap" id="rquick"></div>
-    <div class="trow"><input class="inp" id="rnew" placeholder="Otra talla (ej. 27.5)" aria-label="Agregar otra talla"><button type="button" class="btn ghost sm" id="raddt">Agregar</button></div>
-    ${abiertos.length ? `<label class="check"><input type="checkbox" id="rcerrar" checked> Marcar como llegado lo que estaba pedido en el chat (${abiertos.length})</label>` : ''}
+    <div class="trow"><input class="inp" id="rnew" placeholder="Otra talla" aria-label="Agregar otra talla"><button type="button" class="btn ghost sm" id="raddt">Agregar</button></div>
+    ${abiertos.length ? `<label class="check"><input type="checkbox" id="rcerrar" checked> Marcar como “Llegó” en el chat</label>` : ''}
     <button class="btn big" id="rok" disabled>Sumar al stock</button>`, body => {
     const rows = body.querySelector('#rrows'), ok = body.querySelector('#rok');
     const draw = () => {
@@ -586,11 +574,11 @@ function sheetResurtir(id) {
           <button type="button" class="sb" data-t="${esc(t)}" data-d="-1" aria-label="Quitar una de ${esc(t)}"${a ? '' : ' disabled'}>−</button>
           <b class="sv" aria-live="polite">${a ? '+' + a : '0'}</b>
           <button type="button" class="sb plus" data-t="${esc(t)}" data-d="1" aria-label="Sumar una de ${esc(t)}">+</button></div>`;
-      }).join('') || '<p class="mute">Este producto no tiene tallas. Agrega una abajo.</p>';
+      }).join('') || '';
       const tot = Object.values(add).reduce((x, y) => x + y, 0);
       const pre = p.cat === 'Tenis' ? PRESETS.Tenis : (p.cat === 'Chamarras' || p.cat === 'Playeras') ? PRESETS.Ropa : [];
       const libres = pre.filter(t => !(t in add));
-      body.querySelector('#rquick').innerHTML = libres.length ? `<span class="mute sm" style="width:100%">Toca una talla para agregarla:</span>` + libres.map(t => `<button type="button" class="chip sm" data-q="${esc(t)}">+ ${esc(t)}</button>`).join('') : '';
+      body.querySelector('#rquick').innerHTML = libres.length ? libres.map(t => `<button type="button" class="chip sm" data-q="${esc(t)}">+ ${esc(t)}</button>`).join('') : '';
       ok.disabled = !tot; ok.textContent = tot ? `Sumar ${tot} ${tot === 1 ? 'pieza' : 'piezas'} al stock` : 'Sumar al stock';
     };
     rows.onclick = e => { const b = e.target.closest('.sb'); if (!b) return; const t = b.dataset.t; add[t] = Math.max(0, (add[t] || 0) + Number(b.dataset.d)); draw(); };
@@ -844,7 +832,6 @@ function sheetSurtir(pid) {
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Pedir resurtido</h2>
-    <p class="mute">Sale en el chat para los tres.</p>
     <form class="form" id="fs">
       <h3>¿Qué falta?</h3>${pickerHTML('sp', true)}
       <label>Tallas que faltan<input class="inp" name="tallas" placeholder="Ej. 26, 27 y 28"></label>
@@ -880,9 +867,9 @@ function sheetLlego(id) {
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Llegó: ${esc(o.nombre)}</h2>
-    ${p ? `<p class="mute">¿Cuántas piezas llegaron de cada talla? Se suman al stock.</p>
+    ${p ? `<h3>Piezas que llegaron</h3>
       <div id="lrows" class="form"></div><button type="button" class="linkbtn" id="ladd">+ Otra talla</button>`
-      : '<p class="mute">Este modelo no está en el catálogo. Si quieres llevar su stock, agrégalo como producto nuevo.</p>'}
+      : '<p class="mute">No está en el catálogo.</p>'}
     <button class="btn big" id="lok">Marcar como llegado</button>`, body => {
     const lr = body.querySelector('#lrows');
     const draw = () => { if (lr) lr.innerHTML = rows.map(([t, n], i) => `<div class="trow"><input class="inp" value="${esc(t)}" data-i="${i}" data-k="t" aria-label="Talla"><input class="inp num" value="${n || ''}" placeholder="0" inputmode="numeric" data-i="${i}" data-k="n" aria-label="Piezas que llegaron"></div>`).join(''); };
