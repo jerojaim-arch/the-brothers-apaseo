@@ -342,7 +342,7 @@ function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
   const pills = tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<span class="tpill${n ? '' : ' out'}">${esc(t)}<b>${n}</b></span>`; }).join('');
   return `<button class="card glass${p.tachado ? ' tach' : ''}" data-act="prod" data-id="${esc(p.id)}">
-    <div class="ph">${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
+    <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
       ${p.tachado ? XMARK : ''}<span class="badge${tot && !p.tachado ? '' : ' red'}">${p.tachado ? 'Tachado' : tot ? tot + ' pzs' : 'Agotado'}</span></div>
     <div class="body"><span class="name">${esc(p.nombre)}</span>
       <span class="mute sm">${esc([p.cat, p.corte, p.marca, p.color].filter(Boolean).join(' · '))}</span>
@@ -649,7 +649,7 @@ function sheetProducto(id) {
   const tl = tallasDe(p);
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    ${p.img ? `<div class="bigwrap${p.tachado ? ' tach' : ''}"><img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">${p.tachado ? XMARK : ''}</div>` : ''}
+    ${p.img ? `<div class="bigwrap${p.tachado ? ' tach' : ''}"><img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true"><img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">${p.tachado ? XMARK : ''}</div>` : ''}
     <h2 class="t2">${esc(p.nombre)}</h2>
     ${p.tachado ? `<p class="tachnote">✕ Tachado${p.tachadoPor ? ' · ' + esc(NOMBRE[p.tachadoPor] || p.tachadoPor) : ''}</p>` : ''}
     <p class="mute">${esc([p.cat, p.corte ? 'Corte ' + p.corte : '', p.marca, p.color].filter(Boolean).join(' · '))}</p>
