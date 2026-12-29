@@ -349,7 +349,7 @@ function viewStock() {
 }
 function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
-  const pills = tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<span class="tpill${n ? '' : ' out'}">${esc(t)}<b>${n}</b></span>`; }).join('');
+  const pills = tl.map(t => [t, Number((p.stock || {})[t]) || 0]).filter(([, n]) => n > 0).map(([t, n]) => `<span class="tpill">${esc(t)} – <b>${n}</b></span>`).join('');
   return `<button class="card glass${p.tachado ? ' tach' : ''}" data-act="prod" data-id="${esc(p.id)}">
     <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
       ${p.corte ? `<span class="ctag">${esc(p.corte)}</span>` : ''}${p.tachado ? XMARK : ''}<span class="badge${tot && !p.tachado ? '' : ' red'}">${p.tachado ? 'Tachado' : tot ? tot + ' pzs' : 'Agotado'}</span></div>
@@ -652,7 +652,9 @@ function bindPicker(root, onPick, allowOther) {
 function tallaChips(p, sel, showStock = true, allowFree = true) {
   let tl = p ? tallasDe(p) : [];
   if (p && !tl.length && PRESET_DE_CAT[p.cat]) { tl = presetDe(PRESET_DE_CAT[p.cat]); showStock = false; }
-  return `<div class="chips wrap tsel">${tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<button type="button" class="chip sm${t === sel ? ' on' : ''}${showStock && !n ? ' dim' : ''}" data-t="${esc(t)}">${esc(t)}${showStock ? ` <small>(${n})</small>` : ''}</button>`; }).join('')}
+  // Al vender: solo las tallas con piezas. Si el producto todavía no tiene stock cargado, salen todas sin números.
+  if (showStock && p) { const hay = tl.filter(t => Number((p.stock || {})[t]) > 0); if (hay.length) tl = hay; else showStock = false; }
+  return `<div class="chips wrap tsel">${tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<button type="button" class="chip sm${t === sel ? ' on' : ''}" data-t="${esc(t)}">${esc(t)}${showStock ? ` <small>– ${n}</small>` : ''}</button>`; }).join('')}
   ${allowFree ? `<input class="inp tfree" placeholder="${tl.length ? 'Otra' : 'Talla (opcional)'}" value="${esc(sel && !tl.includes(sel) ? sel : '')}" aria-label="Escribir talla">` : ''}</div>`;
 }
 function bindTallas(box, onSel) {
@@ -678,7 +680,7 @@ function sheetProducto(id) {
     <p class="price lg">${p.precio ? money(p.precio) : 'Sin precio'}${p.minimo && S.rol !== 'jefe' ? ` <small class="mute">mínimo ${money(p.minimo)}</small>` : ''}</p>
     ${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
     <h3>Stock · ${stockTotal(p)} pzs</h3>
-    ${tl.length ? `<div class="tgrid">${tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<div class="tcell${n ? '' : ' out'}"><span>${esc(t)}</span><b>${n}</b></div>`; }).join('')}</div>` : ''}
+    ${tl.some(t => Number((p.stock || {})[t]) > 0) ? `<div class="tgrid">${tl.filter(t => Number((p.stock || {})[t]) > 0).map(t => `<div class="tcell"><span>${esc(t)}</span><b>${Number(p.stock[t])} ${Number(p.stock[t]) === 1 ? 'pz' : 'pzs'}</b></div>`).join('')}</div>` : (tl.length ? '<p class="mute">Sin piezas.</p>' : '')}
     <div class="acts col">
       ${can.crear() ? `<button class="btn ok" id="pr">+ Resurtir</button>` : ''}
       ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
