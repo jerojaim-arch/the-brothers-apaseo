@@ -224,6 +224,21 @@ async function limpiar(q) {
       if (!vs.length) return toast('No hay ventas');
       if (!confirm(`¿Borrar ${vs.length === 1 ? 'la venta' : `las ${vs.length} ventas`}? No se puede deshacer y no regresa piezas al stock.`)) return;
       await borrarEn('ventas', vs.map(x => x.id)); toast('Ventas borradas');
+    } else if (q === 'categoria') {
+      const cats = CATS.map(c => [c, [...S.productos.values()].filter(p => p.cat === c)]).filter(([, l]) => l.length);
+      if (!cats.length) return toast('No hay productos');
+      openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
+        <h2 class="t2">Borrar categoría</h2>
+        <div class="list">${cats.map(([c, l]) => `<button class="btn ghost wide" data-bc="${c}">${esc(c)} (${l.length})</button>`).join('')}</div>`, body => {
+        body.querySelector('.list').onclick = async e => {
+          const b = e.target.closest('[data-bc]'); if (!b) return;
+          const c = b.dataset.bc, ids = [...S.productos.values()].filter(p => p.cat === c).map(p => p.id);
+          if (!confirm(`¿Borrar los ${ids.length} productos de ${c}? No se puede deshacer.`)) return;
+          closeSheet();
+          try { await borrarEn('productos', ids); toast(`${c}: ${ids.length} productos borrados`); } catch (err) { toast('No se pudo: ' + (err.message || err)); }
+        };
+      });
+      return;
     } else if (q === 'stock') {
       const ps = [...S.productos.values()];
       if (!confirm(`¿Poner en 0 el stock de los ${ps.length} productos? Se quedan sus tallas.`)) return;
@@ -539,6 +554,7 @@ function viewMas() {
       <button class="btn ghost" data-act="limpiar" data-q="chat">Borrar chat (${S.chat.length + S.surtir.length})</button>
       <button class="btn ghost" data-act="limpiar" data-q="ventas">Borrar ventas</button>
       <button class="btn ghost" data-act="limpiar" data-q="stock">Stock en cero</button>
+      <button class="btn danger" data-act="limpiar" data-q="categoria">Borrar una categoría</button>
     </div>
   </section>` : ''}
   ${S.rol === 'admin' ? `
