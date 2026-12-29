@@ -208,7 +208,12 @@ function tallasDe(p) {
   const extra = Object.keys(p.stock || {}).filter(k => !t.includes(k));
   return [...t, ...extra];
 }
+const XMARK = '<svg class="xmark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M10 10L90 90M90 10L10 90"/></svg>';
 function thumb(p, cls = 'th') {
+  if (p && p.tachado) return `<span class="thx">${thumbRaw(p, cls)}${XMARK}</span>`;
+  return thumbRaw(p, cls);
+}
+function thumbRaw(p, cls) {
   return p && p.img ? `<img class="${cls}" src="${esc(p.img)}" alt="" loading="lazy">` : `<span class="${cls} noimg" aria-hidden="true">👟</span>`;
 }
 function matches(p, q) {
@@ -219,9 +224,9 @@ function matches(p, q) {
 function viewStock() {
   const all = [...S.productos.values()];
   const list = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && matches(p, S.q))
-    .sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
+    .sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
   const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
-  const agot = all.filter(p => tallasDe(p).length && stockTotal(p) === 0).length;
+  const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
   return `
   <div class="head"><h1>Stock</h1>${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
   <div class="stats">
@@ -239,9 +244,9 @@ function viewStock() {
 function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
   const pills = tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<span class="tpill${n ? '' : ' out'}">${esc(t)}<b>${n}</b></span>`; }).join('');
-  return `<button class="card glass" data-act="prod" data-id="${esc(p.id)}">
+  return `<button class="card glass${p.tachado ? ' tach' : ''}" data-act="prod" data-id="${esc(p.id)}">
     <div class="ph">${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
-      <span class="badge${tot ? '' : ' red'}">${tot ? tot + ' pzs' : 'Agotado'}</span></div>
+      ${p.tachado ? XMARK : ''}<span class="badge${tot && !p.tachado ? '' : ' red'}">${p.tachado ? 'Tachado' : tot ? tot + ' pzs' : 'Agotado'}</span></div>
     <div class="body"><span class="name">${esc(p.nombre)}</span>
       <span class="mute sm">${esc([p.cat, p.marca, p.color].filter(Boolean).join(' · '))}</span>
       <span class="price">${p.precio ? money(p.precio) : 'Sin precio'}</span>
@@ -405,7 +410,7 @@ function bindPicker(root, onPick, allowOther) {
   const draw = () => {
     const q = inp.value.trim();
     const list = [...S.productos.values()].filter(p => matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, q ? 30 : 12);
-    ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || '<li class="mute">No encontré ese modelo.</li>';
+    ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || '<li class="mute">No encontré ese modelo.</li>';
   };
   const choose = (p, otro) => {
     inp.hidden = true; ul.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
@@ -444,8 +449,9 @@ function sheetProducto(id) {
   const tl = tallasDe(p);
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    ${p.img ? `<img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">` : ''}
+    ${p.img ? `<div class="bigwrap${p.tachado ? ' tach' : ''}"><img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">${p.tachado ? XMARK : ''}</div>` : ''}
     <h2 class="t2">${esc(p.nombre)}</h2>
+    ${p.tachado ? `<p class="tachnote">✕ Tachado del stock${p.tachadoPor ? ' por ' + esc(p.tachadoPor) : ''}</p>` : ''}
     <p class="mute">${esc([p.cat, p.marca, p.color].filter(Boolean).join(' · '))}</p>
     <p class="price lg">${p.precio ? money(p.precio) : 'Sin precio'}${p.minimo && S.rol !== 'jefe' ? ` <small class="mute">mínimo ${money(p.minimo)}</small>` : ''}</p>
     ${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
@@ -456,10 +462,18 @@ function sheetProducto(id) {
       ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
       ${can.crear() ? `<button class="btn ghost" id="pp">Hacer pedido de cliente</button><button class="btn ghost" id="ps">Pedir reabastecer</button>` : ''}
       ${can.editar() ? `<button class="btn ghost" id="pe">Editar producto y stock</button>` : ''}
+      <button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X (ya hay otra vez)' : '✕ Tachar del stock'}</button>
     </div>`, body => {
     const on = (i, f) => { const el = body.querySelector('#' + i); if (el) el.onclick = f; };
     on('pv', () => sheetVenta(p.id)); on('pp', () => sheetPedido(p.id)); on('ps', () => sheetSurtir(p.id)); on('pe', () => sheetEditar(p.id));
+    on('px', () => tachar(p.id, !p.tachado));
   });
+}
+function tachar(id, si) {
+  const p = S.productos.get(id); if (!p) return;
+  store.update('productos', id, [['tachado', si], ['tachadoPor', si ? S.who : ''], ['actualizado', NOW]])
+    .catch(err => toast('Error: ' + err.message));
+  closeSheet(); toast(si ? `Tachado: ${p.nombre}` : `Ya no está tachado: ${p.nombre}`);
 }
 
 /* ---------- alta / edición de producto (admin) ---------- */
@@ -741,6 +755,7 @@ function sheetLlego(id) {
         const nuevas = add.map(r => r[0]).filter(t => !tallasDe(p).includes(t));
         const f = add.map(([t, n]) => { total += n; return [['stock', t], INC(n)]; });
         if (nuevas.length) f.push(['tallas', [...tallasDe(p), ...nuevas]]);
+        if (p.tachado) { f.push(['tachado', false]); f.push(['tachadoPor', '']); }
         f.push(['actualizado', NOW]);
         ops.push({ op: 'update', path: 'productos', id: p.id, fields: f });
       }

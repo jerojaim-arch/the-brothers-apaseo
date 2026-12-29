@@ -12,7 +12,7 @@ service cloud.firestore {
     match /productos/{id} {
       allow read: if esEquipo();
       allow create, delete: if esAdmin();
-      allow update: if esAdmin() || (esEquipo() && soloCambia(['stock', 'tallas', 'actualizado']));
+      allow update: if esAdmin() || (esEquipo() && soloCambia(['stock', 'tallas', 'actualizado', 'tachado', 'tachadoPor']));
     }
     match /ventas/{id} {
       allow read: if esEquipo();

@@ -85,6 +85,20 @@ a{color:#ffd0b8}
 .tpill{font-size:11px;padding:2px 6px;border-radius:7px;background:rgba(255,255,255,.08);border:1px solid var(--line);white-space:nowrap}
 .tpill b{margin-left:4px;color:#fff}
 .tpill.out{opacity:.45;text-decoration:line-through}
+.xmark{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.xmark path{stroke:#ff2d2d;stroke-width:7px;stroke-linecap:round;fill:none;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 3px rgba(0,0,0,.6))}
+.card.tach .ph img{filter:grayscale(.85) brightness(.5)}
+.card.tach .name{text-decoration:line-through;text-decoration-color:#ff2d2d;text-decoration-thickness:2px}
+.card.tach .badge{z-index:3}
+.thx{position:relative;display:inline-flex;flex:none}
+.thx img,.thx .th{filter:grayscale(.85) brightness(.55)}
+.thx .xmark path{stroke-width:4px}
+.bigwrap{position:relative;margin-top:40px}
+.bigwrap img.big{margin-top:0}
+.bigwrap.tach img.big{filter:grayscale(.85) brightness(.5)}
+.bigwrap .xmark{border-radius:16px}
+.tachnote{color:#ff6b6b;font-weight:800;margin:2px 0 6px}
+em.bad{color:#ff6b6b;font-style:normal;font-weight:700}
 .list{display:flex;flex-direction:column;gap:12px}
 .item{border-radius:18px;padding:14px}
 .ihead{display:flex;flex-direction:column;margin-bottom:6px}
