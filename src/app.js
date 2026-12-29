@@ -23,12 +23,13 @@ const PRESETS = {
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
 const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
-const MARCAS_TENIS = ['Nike', 'Jordan', 'Adidas', 'New Balance', 'On Cloud', 'Louis Vuitton', 'Converse'];
+const MARCAS_TENIS = ['Nike', 'Jordan', 'Adidas', 'New Balance', 'On Cloud', 'Louis Vuitton', 'Christian Louboutin', 'Converse'];
 // Marca de un tenis para el filtro: Jordan va aparte de Nike; reconoce también por el nombre del modelo.
 function marcaTenis(p) {
   const n = norm(p.nombre || ''), m = norm(p.marca || '');
   if (n.includes('jordan') || m === 'jordan') return 'Jordan';
   if (m.includes('louis') || n.includes('louis vuitton') || /^lv\b/.test(n)) return 'Louis Vuitton';
+  if (m.includes('louboutin') || n.includes('louboutin')) return 'Christian Louboutin';
   if (m === 'on' || m.includes('on cloud') || m === 'oncloud' || /\bon cloud\b/.test(n)) return 'On Cloud';
   if (m.includes('new balance') || n.includes('new balance') || /^nb\b/.test(n)) return 'New Balance';
   if (m.includes('converse') || n.includes('converse') || n.includes('chuck')) return 'Converse';
