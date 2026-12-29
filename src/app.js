@@ -86,7 +86,7 @@ $('l-form').onsubmit = async e => {
   e.preventDefault();
   const u = norm($('l-user').value.trim()).replace(/\s+/g, '');
   const p = $('l-pass').value;
-  if (!USERS[u]) { $('l-msg').textContent = 'Usuario no válido. Usa jero, kilan o daniel.'; return; }
+  if (!USERS[u] || !p) { $('l-msg').textContent = 'Usuario o contraseña incorrectos.'; return; }
   $('l-btn').disabled = true; $('l-msg').textContent = 'Entrando…';
   try { await store.login(`${u}@${DOM}`, p); $('l-pass').value = ''; }
   catch (err) {
