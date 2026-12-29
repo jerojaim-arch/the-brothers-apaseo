@@ -119,6 +119,7 @@ function startData() {
   let first = { pedidos: true, surtir: true };
   S.unsubs.push(store.watch('productos', list => {
     S.productos = new Map(list.map(p => [p.id, p])); S.ready.productos = true; render();
+    migrarTallasChamarras();
   }));
   S.unsubs.push(store.watch('pedidos', (list, changes) => {
     S.pedidos = list; S.ready.pedidos = true;
@@ -177,6 +178,14 @@ function aplicarVista(v) {
 }
 function cambiarVista(v) { aplicarVista(v); closeSheet(); go(''); toast(S.vista ? `Viendo como ${S.vista === 'jefe' ? 'Daniel' : 'Kilan'}` : 'Tu vista'); }
 function sheetCuenta() { openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button><div class="cuenta-body">${viewMas()}</div>`); }
+// Las chamarras traían S-M-L-XL vacías; se pasan a CH, M, G, XG, 2XL (cada producto una sola vez).
+function migrarTallasChamarras() {
+  if (S.realRol !== 'admin') return;
+  S.migrados ||= new Set();
+  const ops = [...S.productos.values()].filter(p => !S.migrados.has(p.id) && p.cat === 'Chamarras' && [...tallasDe(p)].sort().join(',') === 'L,M,S,XL' && stockTotal(p) === 0)
+    .map(p => { S.migrados.add(p.id); return { op: 'update', path: 'productos', id: p.id, fields: [['tallas', PRESETS.Chamarras], ['stock', {}], ['actualizado', NOW]] }; });
+  if (ops.length) store.batch(ops).catch(console.error);
+}
 function go(tab) {
   if (!TABS[S.rol].includes(tab)) tab = TABS[S.rol][0];
   S.tab = tab;
@@ -546,6 +555,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet'
 function pickerHTML(name, allowOther, cat = '') {
   return `<div class="picker" data-name="${name}" data-cat="${esc(cat)}">
     <input class="search" type="search" placeholder="Busca el modelo…" aria-label="Buscar producto">
+    ${cat ? '' : '<div class="chips scroll pcats"></div>'}
     <ul class="plist" role="listbox"></ul>
     ${allowOther ? '<button type="button" class="linkbtn other">No está en la lista: escribir a mano</button>' : ''}
     <div class="picked" hidden></div>
@@ -553,23 +563,30 @@ function pickerHTML(name, allowOther, cat = '') {
 }
 function bindPicker(root, onPick, allowOther) {
   const inp = root.querySelector('input'), ul = root.querySelector('.plist'), picked = root.querySelector('.picked');
+  const pcs = root.querySelector('.pcats');
   const draw = () => {
     const q = inp.value.trim();
-    const cat = root.dataset.cat;
-    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, q ? 30 : 12);
+    const pc = root.querySelector('.pcats');
+    const cat = root.dataset.cat || root.dataset.fcat || '';
+    if (pc) {
+      const cats = CATS.filter(c => [...S.productos.values()].some(p => p.cat === c));
+      pc.innerHTML = ['', ...cats].map(c => `<button type="button" class="chip${(root.dataset.fcat || '') === c ? ' on' : ''}" data-fc="${c}">${c || 'Todo'}</button>`).join('');
+    }
+    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 60);
     ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || (cat && !q ? `<li class="mute">No hay ${esc((PLURAL[cat] || PLURAL.Otros)[1])} en el catálogo.</li>` : '<li class="mute">No encontré ese modelo.</li>');
   };
   const choose = (p, otro) => {
-    inp.hidden = true; ul.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
+    inp.hidden = true; ul.hidden = true; if (pcs) pcs.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
     picked.hidden = false;
     picked.innerHTML = otro
       ? `<input class="inp" name="otro" placeholder="¿Qué modelo? (ej. Jordan 4 azul)" required><button type="button" class="linkbtn chg">Cambiar</button>`
       : `<div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b><small>${esc([p.cat, p.color].filter(Boolean).join(' · '))}${p.precio ? ' · ' + money(p.precio) : ''}</small></div></div><button type="button" class="linkbtn chg">Cambiar</button>`;
-    picked.querySelector('.chg').onclick = () => { inp.hidden = false; ul.hidden = false; picked.hidden = true; if (ob) ob.hidden = false; inp.value = ''; draw(); inp.focus(); onPick(null); };
+    picked.querySelector('.chg').onclick = () => { inp.hidden = false; ul.hidden = false; if (pcs) pcs.hidden = false; picked.hidden = true; if (ob) ob.hidden = false; inp.value = ''; draw(); inp.focus(); onPick(null); };
     if (otro) picked.querySelector('input').focus();
     onPick(otro ? 'otro' : p);
   };
   inp.oninput = draw;
+  if (pcs) pcs.onclick = e => { const b = e.target.closest('[data-fc]'); if (b) { root.dataset.fcat = b.dataset.fc; draw(); } };
   ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (li) choose(S.productos.get(li.dataset.id)); };
   const ob = root.querySelector('.other'); if (ob) ob.onclick = () => choose(null, true);
   draw();
