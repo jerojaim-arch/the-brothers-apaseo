@@ -91,7 +91,7 @@ function showLogin(msg) {
 }
 $('l-form').onsubmit = async e => {
   e.preventDefault();
-  const u = norm($('l-user').value.trim()).replace(/\s+/g, '');
+  const u = norm($('l-user').value.trim()).replace(/\s+/g, '').replace(/@.*$/, ''); // si escriben el correo completo, se usa solo el usuario
   const p = $('l-pass').value.trim(); // al copiar y pegar a veces se cuela un espacio
   if (!USERS[u] || !p) { $('l-msg').textContent = 'Usuario o contraseña incorrectos.'; return; }
   $('l-btn').disabled = true; $('l-msg').textContent = 'Entrando…';
