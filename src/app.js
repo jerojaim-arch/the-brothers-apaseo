@@ -849,7 +849,7 @@ function sheetResurtir(id) {
 
 /* ---------- alta / edición de producto (admin) ---------- */
 /* Fila de talla con − cantidad + (el número de en medio se puede escribir). */
-function qtyRow(t, n, i, label = 'Piezas', quitar = true) {
+function qtyRow(t, n, i, label = 'Piezas', quitar = false) {
   return `<div class="trow"><input class="inp tl-in" value="${esc(t)}" data-i="${i}" data-k="t" placeholder="Talla" aria-label="Talla">
     <div class="qty"><button type="button" class="qb" data-i="${i}" data-d="-1" aria-label="Quitar una">−</button><input class="inp num" value="${n}" inputmode="numeric" data-i="${i}" data-k="n" aria-label="${label}" title="Toca para escribir"><button type="button" class="qb plus" data-i="${i}" data-d="1" aria-label="Sumar una">+</button></div>
     ${quitar ? `<button type="button" class="x sm" data-rm="${i}" aria-label="Quitar talla">×</button>` : ''}</div>`;
