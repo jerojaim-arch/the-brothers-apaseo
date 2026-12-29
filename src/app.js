@@ -53,7 +53,7 @@ function toast(msg) {
 /* ============ estado ============ */
 const S = {
   user: null, who: '', rol: '',
-  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], ntfy: null, promos: [], avisosUrl: '', draft: '', soloAbiertos: false,
+  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], apartados: [], ntfy: null, promos: [], avisosUrl: '', draft: '', soloAbiertos: false,
   dia: hoyStr(), tab: 'hoy', cat: 'Todo', q: '', pedEst: 'pendiente', surEst: 'pendiente',
   ready: { productos: false, pedidos: false, surtir: false, chat: false },
   unsubs: [], ventasUnsub: null
@@ -140,6 +140,7 @@ function startData() {
       .forEach(c => toast(`💬 ${NOMBRE[c.data.de] || ''}: ${String(c.data.texto || '').slice(0, 60)}`));
     firstChat = false; render();
   }));
+  S.unsubs.push(store.watch('apartados', list => { S.apartados = list; if (S.tab === 'pedidos' || S.tab === 'hoy') render(); }));
   S.unsubs.push(store.watch('config', list => {
     const n = list.find(x => x.id === 'ntfy');
     S.ntfy = n || null;
@@ -195,9 +196,10 @@ async function borrarEn(path, ids) {
 async function limpiar(q) {
   try {
     if (q === 'pedidos') {
-      if (!S.pedidos.length) return toast('No hay pedidos');
-      if (!confirm(`¿Borrar ${S.pedidos.length === 1 ? 'el pedido' : `los ${S.pedidos.length} pedidos`}? No se puede deshacer.`)) return;
-      await borrarEn('pedidos', S.pedidos.map(x => x.id)); toast('Pedidos borrados');
+      const n = S.pedidos.length + S.apartados.length;
+      if (!n) return toast('No hay pedidos ni apartados');
+      if (!confirm(`¿Borrar todos los pedidos y apartados (${n})? No se puede deshacer y no regresa piezas al stock.`)) return;
+      await borrarEn('pedidos', S.pedidos.map(x => x.id)); await borrarEn('apartados', S.apartados.map(x => x.id)); toast('Pedidos y apartados borrados');
     } else if (q === 'chat') {
       const n = S.chat.length + S.surtir.length;
       if (!n) return toast('El chat ya está vacío');
@@ -256,10 +258,12 @@ function setBadge(id, n) { const b = $(id); b.textContent = n; b.hidden = !n; }
 /* ============ vista: HOY (ventas) ============ */
 function viewHoy() {
   const vs = [...S.ventas].sort((a, b) => (store.toDate(b.fecha) || 0) - (store.toDate(a.fecha) || 0));
-  let total = 0; const porCat = {}; const porVend = {}; let piezas = 0;
+  let total = 0, deApartados = 0; const porCat = {}; const porVend = {}; let piezas = 0;
   for (const v of vs) {
     total += v.total || 0;
     porVend[v.vendedor] = (porVend[v.vendedor] || 0) + (v.total || 0);
+    if (v.tipo === 'anticipo' || v.tipo === 'abono') { deApartados += v.total || 0; continue; }
+    if (v.tipo === 'liquidacion') deApartados += v.total || 0;
     for (const it of v.items || []) { porCat[it.cat] = (porCat[it.cat] || 0) + it.cant; piezas += it.cant; }
   }
   const esHoy = S.dia === hoyStr();
@@ -272,7 +276,7 @@ function viewHoy() {
     <button class="chip" data-act="dia" data-d="1" aria-label="Día siguiente" ${esHoy ? 'disabled' : ''}>›</button>
   </div>
   <div class="stats">
-    <div class="stat glass"><small>Total vendido</small><strong>${money(total)}</strong></div>
+    <div class="stat glass"><small>Total vendido</small><strong>${money(total)}</strong>${deApartados ? `<small class="sub">${money(deApartados)} de apartados</small>` : ''}</div>
     <div class="stat glass"><small>Piezas</small><strong>${piezas}</strong></div>
   </div>
   ${can.vender() ? `<button class="btn big" data-act="venta">+ Venta</button>` : ''}
@@ -284,7 +288,7 @@ function cardVenta(v) {
   const row = (it, conPrecio) => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', conPrecio ? `${it.cant} × ${money(it.precio)}` : ''].filter(Boolean).join(' · ')}</small></div></div>`;
   const seen = new Set();
   const items = (v.items || []).map(it => {
-    if (!it.grp) return row(it, true);
+    if (!it.grp) return row(it, !v.tipo);
     if (seen.has(it.grp)) return '';
     seen.add(it.grp);
     const g = v.items.filter(x => x.grp === it.grp);
@@ -292,9 +296,10 @@ function cardVenta(v) {
   }).join('');
   return `<article class="glass item">
     <div class="ihead"><b class="amt">${money(v.total)}</b><span class="mute">${esc(horaTxt(v.fecha))} · ${esc(NOMBRE[v.vendedor] || v.vendedor)} · ${esc(v.pago || '')}</span></div>
+    ${v.tipo ? `<p class="aptag">${{ anticipo: '🔖 Anticipo de apartado', abono: '💵 Abono de apartado', liquidacion: '✅ Apartado liquidado' }[v.tipo] || ''}${v.cliente ? ' · ' + esc(v.cliente) : ''}</p>` : ''}
     ${items}
     ${v.nota ? `<p class="note">${esc(v.nota)}</p>` : ''}
-    ${can.borrar() ? `<div class="acts"><button class="btn danger sm" data-act="delventa" data-id="${esc(v.id)}">Cancelar venta</button></div>` : ''}
+    ${can.borrar() ? `<div class="acts"><button class="btn danger sm" data-act="delventa" data-id="${esc(v.id)}">${v.tipo ? 'Borrar pago' : 'Cancelar venta'}</button></div>` : ''}
   </article>`;
 }
 
@@ -358,11 +363,21 @@ function cardProd(p) {
 /* ============ vista: PEDIDOS ============ */
 const PED_EST = [['pendiente', 'Pendientes'], ['listo', 'Listos'], ['entregado', 'Entregados'], ['cancelado', 'Cancelados']];
 function viewPedidos() {
+  const abiertos = S.apartados.filter(a => a.estado === 'abierto');
+  const chips = `<div class="chips scroll">${PED_EST.map(([k, l]) => `<button class="chip${k === S.pedEst ? ' on' : ''}" data-act="pedest" data-e="${k}">${l} ${S.pedidos.filter(p => p.estado === k).length}</button>`).join('')}<button class="chip${S.pedEst === 'apartados' ? ' on' : ''}" data-act="pedest" data-e="apartados">Apartados ${abiertos.length}</button></div>`;
+  if (S.pedEst === 'apartados') {
+    const cerrados = S.apartados.filter(a => a.estado !== 'abierto').sort((a, b) => (store.toDate(b.cambio) || 0) - (store.toDate(a.cambio) || 0)).slice(0, 20);
+    return `
+  ${can.vender() ? '<button class="btn wide" data-act="apartadonew">+ Apartado</button>' : ''}
+  ${chips}
+  <div class="list">${abiertos.sort((a, b) => (store.toDate(a.fecha) || 0) - (store.toDate(b.fecha) || 0)).map(cardApartado).join('') || '<p class="empty">Sin apartados.</p>'}</div>
+  ${cerrados.length ? `<h2 class="sec">Cerrados</h2><div class="list">${cerrados.map(cardApartado).join('')}</div>` : ''}`;
+  }
   const list = S.pedidos.filter(p => p.estado === S.pedEst).sort((a, b) => (store.toDate(b.fecha) || 0) - (store.toDate(a.fecha) || 0));
   const cnt = e => S.pedidos.filter(p => p.estado === e).length;
   return `
   ${can.crear() ? '<button class="btn wide" data-act="pedido">+ Pedido de cliente</button>' : ''}
-  <div class="chips scroll">${PED_EST.map(([k, l]) => `<button class="chip${k === S.pedEst ? ' on' : ''}" data-act="pedest" data-e="${k}">${l} ${cnt(k)}</button>`).join('')}</div>
+  ${chips}
   <div class="list">${list.map(cardPedido).join('') || '<p class="empty">Nada por aquí.</p>'}</div>`;
 }
 function cardPedido(o) {
@@ -503,7 +518,7 @@ function viewMas() {
   ${S.realRol === 'admin' && !S.vista ? `
   <section class="glass box"><h2>Limpiar</h2>
     <div class="limpiar">
-      <button class="btn ghost" data-act="limpiar" data-q="pedidos">Borrar pedidos (${S.pedidos.length})</button>
+      <button class="btn ghost" data-act="limpiar" data-q="pedidos">Borrar pedidos y apartados (${S.pedidos.length + S.apartados.length})</button>
       <button class="btn ghost" data-act="limpiar" data-q="chat">Borrar chat (${S.chat.length + S.surtir.length})</button>
       <button class="btn ghost" data-act="limpiar" data-q="ventas">Borrar ventas</button>
       <button class="btn ghost" data-act="limpiar" data-q="stock">Stock en cero</button>
@@ -555,6 +570,9 @@ document.addEventListener('click', async e => {
   else if (a === 'resurtir') sheetResurtir(id);
   else if (a === 'promonew') sheetPromo();
   else if (a === 'vista') cambiarVista(b.dataset.v);
+  else if (a === 'apartadonew') sheetVenta(null, true);
+  else if (a === 'apcobrar') sheetCobrarApartado(id);
+  else if (a === 'apcancel') cancelarApartado(id);
   else if (a === 'limpiar') limpiar(b.dataset.q);
   else if (a === 'avsave') {
     let u = ($('avurl').value || '').trim().replace(/\/+$/, '');
@@ -866,14 +884,90 @@ function resizeImage(file, max, q) {
   });
 }
 
+/* ---------- apartados ---------- */
+// El anticipo y los abonos entran a las ventas del día en que se pagan (dinero).
+// Las piezas se apartan del stock al crear el apartado y cuentan como vendidas el día que se liquida.
+const diasDesde = v => { const d = store.toDate(v); return d ? Math.floor((Date.now() - d.getTime()) / 864e5) : 0; };
+function cardApartado(a) {
+  const saldo = Math.max(0, (a.total || 0) - (a.pagado || 0)), dd = diasDesde(a.fecha);
+  const tel = String(a.tel || '').replace(/\D/g, '');
+  const items = (a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant > 1 ? it.cant + ' pzs' : ''].filter(Boolean).join(' · ')}</small></div></div>`).join('');
+  return `<article class="glass item apartado ${a.estado}">
+    <div class="ihead"><b>${esc(a.cliente || 'Cliente')}</b><span class="mute">${a.estado === 'abierto' ? (dd === 0 ? 'Hoy' : dd === 1 ? 'Hace 1 día' : `Hace ${dd} días`) : a.estado === 'entregado' ? 'Entregado' : 'Cancelado'}</span></div>
+    ${items}
+    <div class="apnums"><div><small>Total</small><b>${money(a.total)}</b></div><div><small>Dejó</small><b>${money(a.pagado)}</b></div><div class="debe"><small>Debe</small><b>${money(saldo)}</b></div></div>
+    ${(a.pagos || []).length > 1 ? `<p class="mute">${a.pagos.map(p => `${money(p.monto)} el ${esc(diaCorto(p.dia))}`).join(' · ')}</p>` : ''}
+    ${a.nota ? `<p class="note">${esc(a.nota)}</p>` : ''}
+    ${a.estado === 'abierto' ? `<div class="acts">
+      ${can.vender() ? `<button class="btn sm" data-act="apcobrar" data-id="${esc(a.id)}">Cobrar</button>` : ''}
+      ${tel ? `<a class="btn ghost sm" href="https://wa.me/52${tel.slice(-10)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      ${can.borrar() ? `<button class="btn danger sm" data-act="apcancel" data-id="${esc(a.id)}">Cancelar</button>` : ''}
+    </div>` : ''}
+  </article>`;
+}
+function diaCorto(d) { try { const [y, m, x] = String(d).split('-').map(Number); return new Date(y, m - 1, x).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }); } catch { return d; } }
+function sheetElegirApartado() {
+  const ab = S.apartados.filter(a => a.estado === 'abierto');
+  openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
+    <h2 class="t2">Cobrar apartado</h2>
+    <div class="list">${ab.map(a => `<button class="glass item aprow" data-ap="${esc(a.id)}"><div><b>${esc(a.cliente)}</b><small>${esc((a.items || []).map(it => it.nombre).join(', '))}</small></div><b class="debe">${money((a.total || 0) - (a.pagado || 0))}</b></button>`).join('') || '<p class="empty">Sin apartados.</p>'}</div>`,
+  body => { body.querySelector('.list').onclick = e => { const b = e.target.closest('[data-ap]'); if (b) sheetCobrarApartado(b.dataset.ap); }; });
+}
+function sheetCobrarApartado(id) {
+  const a = S.apartados.find(x => x.id === id); if (!a || a.estado !== 'abierto') return;
+  const saldo = Math.max(0, (a.total || 0) - (a.pagado || 0));
+  openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
+    <h2 class="t2">${esc(a.cliente)}</h2>
+    ${(a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) : ''}</small></div></div>`).join('')}
+    <div class="apnums"><div><small>Total</small><b>${money(a.total)}</b></div><div><small>Dejó</small><b>${money(a.pagado)}</b></div><div class="debe"><small>Debe</small><b>${money(saldo)}</b></div></div>
+    <div class="form">
+      <label>Paga hoy<input class="inp big" id="apm" inputmode="numeric" value="${saldo}"></label>
+      <div class="chips wrap" id="appago" role="group" aria-label="Forma de pago">${PAGOS.map((p, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div>
+      <button class="btn big" id="apok">Liquidar y entregar</button>
+      <p class="warn" id="apmsg" hidden></p>
+    </div>`, body => {
+    let pago = PAGOS[0];
+    const m = body.querySelector('#apm'), ok = body.querySelector('#apok');
+    const upd = () => { const n = Number(m.value.replace(/\D/g, '')) || 0; ok.textContent = n >= saldo ? 'Liquidar y entregar' : `Abonar ${money(n)}`; };
+    m.oninput = upd;
+    body.querySelector('#appago').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pago = b.dataset.p; body.querySelectorAll('#appago .chip').forEach(x => x.classList.toggle('on', x === b)); };
+    ok.onclick = () => {
+      const n = Math.min(saldo, Number(m.value.replace(/\D/g, '')) || 0), w = body.querySelector('#apmsg');
+      if (!n) { w.textContent = '¿Cuánto paga?'; w.hidden = false; return; }
+      const fin = n >= saldo;
+      const pagos = [...(a.pagos || []), { monto: n, dia: hoyStr(), por: S.who, pago }];
+      const ops = [
+        { op: 'update', path: 'apartados', id: a.id, fields: [['pagos', pagos], ['pagado', (a.pagado || 0) + n], ['estado', fin ? 'entregado' : 'abierto'], ['cambio', NOW], ['cambioPor', S.who]] },
+        { op: 'set', path: 'ventas', id: store.newId('ventas'), data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: fin ? 'liquidacion' : 'abono', apartado: a.id, cliente: a.cliente, items: fin ? a.items : [], total: n, pago, promos: fin ? (a.promos || []) : [] } }
+      ];
+      store.batch(ops).catch(err => toast('No se guardó: ' + err.message));
+      closeSheet(); toast(fin ? `Apartado liquidado · ${money(n)}` : `Abono de ${money(n)} · debe ${money(saldo - n)}`);
+      if (S.who !== 'jero') avisar(['jero'], fin ? `✅ ${NOMBRE[S.who]} liquidó un apartado` : `💵 Abono de apartado (${NOMBRE[S.who]})`, `${a.cliente}: ${money(n)}${fin ? '' : ` · debe ${money(saldo - n)}`}`, 'moneybag', 'pedidos');
+      if (S.dia !== hoyStr()) { S.dia = hoyStr(); watchVentas(); }
+    };
+  });
+}
+function cancelarApartado(id) {
+  const a = S.apartados.find(x => x.id === id); if (!a) return;
+  if (!confirm(`¿Cancelar el apartado de ${a.cliente}? Las piezas regresan al stock. Lo que dejó (${money(a.pagado)}) sigue en ventas; si se lo regresaste, bórralo en Hoy.`)) return;
+  const ops = [{ op: 'update', path: 'apartados', id, fields: [['estado', 'cancelado'], ['cambio', NOW], ['cambioPor', S.who]] }];
+  const byP = {};
+  for (const it of a.items || []) if (it.talla && S.productos.get(it.pid) && it.talla in (S.productos.get(it.pid).stock || {})) (byP[it.pid] ||= []).push([['stock', it.talla], INC(it.cant)]);
+  for (const pid in byP) ops.push({ op: 'update', path: 'productos', id: pid, fields: [...byP[pid], ['actualizado', NOW]] });
+  store.batch(ops).catch(err => toast('Error: ' + err.message));
+  toast('Apartado cancelado');
+}
+
 /* ---------- registrar venta ---------- */
-function sheetVenta(pid) {
+function sheetVenta(pid, comoApartado = false) {
   const cart = [];
+  const apAbiertos = S.apartados.filter(a => a.estado === 'abierto').length;
   let cur = { p: pid ? S.productos.get(pid) : null, talla: '', cant: 1, precio: 0 };
   if (cur.p) cur.precio = cur.p.precio || 0;
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    <h2 class="t2">Venta</h2>
+    <h2 class="t2" id="vtitle">${comoApartado ? 'Apartado' : 'Venta'}</h2>
+    ${apAbiertos && !comoApartado ? `<button type="button" class="btn ghost wide" id="vcobrarap">Cobrar apartado (${apAbiertos})</button>` : ''}
     <div id="cart"></div>
     <div id="vpromos"></div>
     <div class="form promo-flow" id="pf" hidden></div>
@@ -883,14 +977,28 @@ function sheetVenta(pid) {
       <div id="vdet"></div>
     </div>
     <div class="form" id="vend" hidden>
+      <div class="seg two-seg" id="vmodo" role="group" aria-label="Tipo"><button type="button" class="${comoApartado ? '' : 'on'}" data-m="venta">Venta</button><button type="button" class="${comoApartado ? 'on' : ''}" data-m="apartado">Apartado</button></div>
+      <div id="apf" class="form" ${comoApartado ? '' : 'hidden'}>
+        <label>Cliente<input class="inp" id="apcli"></label>
+        <label>WhatsApp<input class="inp" id="aptel" inputmode="tel"></label>
+        <label>Deja de anticipo<input class="inp big" id="apant" inputmode="numeric" value="300"></label>
+      </div>
       <div class="chips wrap" id="pago" role="group" aria-label="Forma de pago">${PAGOS.map((p, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div>
       <input class="inp" id="vnota" placeholder="Nota (opcional)" aria-label="Nota">
       <div class="total">Total <b id="vtot">$0</b></div>
-      <button class="btn big" id="vsave">Guardar venta</button>
+      <button class="btn big" id="vsave">${comoApartado ? 'Guardar apartado' : 'Guardar venta'}</button>
       <p class="mute" id="vmsg"></p>
     </div>`, body => {
-    let pago = PAGOS[0];
+    let pago = PAGOS[0], modo = comoApartado ? 'apartado' : 'venta';
     const det = body.querySelector('#vdet');
+    const cap = body.querySelector('#vcobrarap'); if (cap) cap.onclick = sheetElegirApartado;
+    body.querySelector('#vmodo').onclick = e => {
+      const b = e.target.closest('[data-m]'); if (!b) return; modo = b.dataset.m;
+      body.querySelectorAll('#vmodo button').forEach(x => x.classList.toggle('on', x === b));
+      body.querySelector('#apf').hidden = modo !== 'apartado';
+      body.querySelector('#vtitle').textContent = modo === 'apartado' ? 'Apartado' : 'Venta';
+      body.querySelector('#vsave').textContent = modo === 'apartado' ? 'Guardar apartado' : 'Guardar venta';
+    };
     const drawCart = () => {
       const seen = new Set();
       body.querySelector('#cart').innerHTML = cart.map((it, i) => {
@@ -998,7 +1106,21 @@ function sheetVenta(pid) {
       const total = cart.reduce((a, it) => a + it.cant * it.precio, 0);
       const vid = store.newId('ventas');
       const promos = [...new Map(cart.filter(it => it.grp).map(it => [it.grp, it.promo])).values()];
-      const ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, promos, nota: body.querySelector('#vnota').value.trim() } }];
+      const nota = body.querySelector('#vnota').value.trim(), vmsg = body.querySelector('#vmsg');
+      let ops, ap = null;
+      if (modo === 'apartado') {
+        const cliente = body.querySelector('#apcli').value.trim(), tel = body.querySelector('#aptel').value.trim();
+        const ant = Number(body.querySelector('#apant').value.replace(/\D/g, '')) || 0;
+        if (!cliente) { vmsg.textContent = 'Falta el nombre del cliente.'; return; }
+        if (!ant) { vmsg.textContent = '¿Cuánto deja de anticipo?'; return; }
+        if (ant >= total) { vmsg.textContent = 'Si paga todo, guárdalo como Venta.'; return; }
+        const apid = store.newId('apartados');
+        ap = { cliente, ant };
+        ops = [
+          { op: 'set', path: 'apartados', id: apid, data: { fecha: NOW, dia: hoyStr(), creadoPor: S.who, cliente, tel, items: cart, total, promos, nota, pagos: [{ monto: ant, dia: hoyStr(), por: S.who, pago }], pagado: ant, estado: 'abierto' } },
+          { op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: 'anticipo', apartado: apid, cliente, items: cart, total: ant, pago, promos, nota } }
+        ];
+      } else ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, promos, nota } }];
       const dec = {};
       for (const it of cart) if (it.talla && S.productos.get(it.pid) && it.talla in (S.productos.get(it.pid).stock || {})) { const k = it.pid + '\u0000' + it.talla; dec[k] = (dec[k] || 0) + it.cant; }
       const byP = {};
@@ -1007,7 +1129,14 @@ function sheetVenta(pid) {
       body.querySelector('#vsave').disabled = true;
       try {
         store.batch(ops).catch(err => toast('No se guardó la venta: ' + err.message));
-        closeSheet(); toast('Venta guardada · ' + money(total));
+        closeSheet();
+        if (ap) {
+          toast(`Apartado guardado · dejó ${money(ap.ant)} · debe ${money(total - ap.ant)}`);
+          avisar(['jero', 'daniel'], `🔖 Apartado (${NOMBRE[S.who]})`, `${ap.cliente}: dejó ${money(ap.ant)} de ${money(total)}\n${cart.map(it => `${it.nombre}${it.talla ? ' (' + it.talla + ')' : ''}`).join('\n')}`, 'bookmark', 'pedidos');
+          if (S.dia !== hoyStr()) { S.dia = hoyStr(); watchVentas(); }
+          return;
+        }
+        toast('Venta guardada · ' + money(total));
         if (S.who !== 'jero') avisar(['jero'], `💵 Venta de ${NOMBRE[S.who]}: ${money(total)}`, [...promos.map(x => '🏷 ' + x), ...cart.map(it => `${it.cant} × ${it.nombre}${it.talla ? ' (' + it.talla + ')' : ''}`)].join('\n'), 'moneybag', 'hoy');
         if (S.dia !== hoyStr()) { S.dia = hoyStr(); watchVentas(); }
       } catch (err) { body.querySelector('#vmsg').textContent = 'Error: ' + err.message; body.querySelector('#vsave').disabled = false; }
@@ -1017,6 +1146,10 @@ function sheetVenta(pid) {
 }
 async function cancelarVenta(id) {
   const v = S.ventas.find(x => x.id === id); if (!v) return;
+  if (v.tipo) {
+    if (!confirm(`¿Borrar este pago de ${money(v.total)}? Solo se borra el registro del pago; el apartado no cambia.`)) return;
+    store.del('ventas', id).catch(err => toast('Error: ' + err.message)); toast('Pago borrado'); return;
+  }
   if (!confirm(`¿Cancelar esta venta de ${money(v.total)}? Las piezas regresan al stock.`)) return;
   const ops = [{ op: 'delete', path: 'ventas', id }];
   const byP = {};

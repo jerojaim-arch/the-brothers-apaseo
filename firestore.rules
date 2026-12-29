@@ -31,6 +31,12 @@ service cloud.firestore {
       allow update: if esAdmin() || (esEquipo() && soloCambia(['estado', 'cambio', 'cambioPor']));
       allow delete: if esAdmin();
     }
+    match /apartados/{id} {
+      allow read: if esEquipo();
+      allow create: if (esAdmin() || esVendedor()) && request.resource.data.creadoPor == quien();
+      allow update: if esAdmin() || (esVendedor() && soloCambia(['pagos', 'pagado', 'estado', 'cambio', 'cambioPor']));
+      allow delete: if esAdmin();
+    }
     match /chat/{id} {
       allow read: if esEquipo();
       allow create: if esEquipo() && request.resource.data.de == quien()
