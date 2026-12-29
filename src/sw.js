@@ -12,7 +12,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   // Red primero (para recibir actualizaciones), y si no hay señal, lo guardado.
-  e.respondWith(fetch(e.request).then(r => {
+  // cache: 'no-cache' = siempre pregunta al servidor si hay versión nueva.
+  e.respondWith(fetch(u.href, { cache: 'no-cache', credentials: 'same-origin' }).then(r => {
     if (r.ok) { const cp = r.clone(); caches.open(V).then(c => c.put(e.request, cp)); }
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));

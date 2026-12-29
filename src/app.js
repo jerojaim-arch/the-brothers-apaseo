@@ -953,7 +953,7 @@ async function exportar() {
 
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator && store.kind === 'firebase') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
