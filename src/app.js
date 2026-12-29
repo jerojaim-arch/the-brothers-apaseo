@@ -41,7 +41,7 @@ function toast(msg) {
 /* ============ estado ============ */
 const S = {
   user: null, who: '', rol: '',
-  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], ntfy: null, promos: [], draft: '', soloAbiertos: false,
+  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], ntfy: null, promos: [], avisosUrl: '', draft: '', soloAbiertos: false,
   dia: hoyStr(), tab: 'hoy', cat: 'Todo', q: '', pedEst: 'pendiente', surEst: 'pendiente',
   ready: { productos: false, pedidos: false, surtir: false, chat: false },
   unsubs: [], ventasUnsub: null
@@ -56,17 +56,14 @@ const can = {
 
 /* ============ notificaciones (ntfy) ============ */
 async function avisar(para, titulo, mensaje, tags = 'shopping_cart', tab = '') {
-  if (!S.ntfy) return;
-  const destinos = [...new Set(para)].filter(u => u && u !== S.who && S.ntfy[u]);
-  const click = location.origin + location.pathname + (tab ? '#' + tab : '');
-  for (const u of destinos) {
-    try {
-      await fetch('https://ntfy.sh/', {
-        method: 'POST',
-        body: JSON.stringify({ topic: S.ntfy[u], title: titulo, message: mensaje, tags: [tags], click, priority: 4 })
-      });
-    } catch (e) { console.warn('ntfy', e); }
-  }
+  if (!S.ntfy || !S.avisosUrl) return;
+  const topics = [...new Set(para)].filter(u => u && u !== S.who && S.ntfy[u]).map(u => S.ntfy[u]);
+  if (topics.length) enviarAviso(topics, titulo, mensaje, tags, tab).catch(e => console.warn('avisos', e));
+}
+// ntfy.sh ya no acepta avisos mandados desde páginas web: pasan por nuestro servidor (Cloudflare Worker).
+async function enviarAviso(topics, title, message, tags, tab) {
+  const r = await fetch(S.avisosUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topics, title, message, tags, tab }) });
+  if (!r.ok) throw new Error('servidor ' + r.status);
 }
 function randTopic(u) {
   const a = new Uint8Array(12); crypto.getRandomValues(a);
@@ -133,6 +130,8 @@ function startData() {
   S.unsubs.push(store.watch('config', list => {
     const n = list.find(x => x.id === 'ntfy');
     S.ntfy = n || null;
+    const av = list.find(x => x.id === 'avisos');
+    S.avisosUrl = av && /^https:\/\/[^\s]+$/.test(av.url || '') ? av.url : '';
     const pr = list.find(x => x.id === 'promos');
     S.promos = pr && Array.isArray(pr.lista) ? pr.lista : [];
     if (!pr && S.realRol === 'admin') store.set('config', 'promos', { lista: PROMOS_INI }).catch(console.error);
@@ -448,6 +447,11 @@ function viewMas() {
     </div>`).join('') || '<p class="mute">Sin promociones.</p>'}</div>
     ${can.editar() ? '<button class="btn ghost" data-act="promonew">+ Nueva promoción</button>' : ''}
   </section>` : ''}
+  ${S.realRol === 'admin' && !S.vista ? `
+  <section class="glass box"><h2>Servidor de avisos</h2>
+    ${S.avisosUrl ? `<p class="okline">✓ Conectado</p>` : ''}
+    <div class="tool"><input class="search" id="avurl" type="url" inputmode="url" placeholder="https://….workers.dev" value="${esc(S.avisosUrl)}" aria-label="Dirección del servidor de avisos"><button class="btn" data-act="avsave">Guardar</button></div>
+  </section>` : ''}
   ${S.rol === 'admin' ? `
   <section class="glass box"><h2>Catálogo</h2>
     <label class="btn ghost file">Cargar catálogo<input type="file" id="imp" accept=".json,application/json" hidden></label>
@@ -493,6 +497,12 @@ document.addEventListener('click', async e => {
   else if (a === 'resurtir') sheetResurtir(id);
   else if (a === 'promonew') sheetPromo();
   else if (a === 'vista') cambiarVista(b.dataset.v);
+  else if (a === 'avsave') {
+    let u = ($('avurl').value || '').trim().replace(/\/+$/, '');
+    if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
+    if (u && !/^https:\/\/[^\s/]+\.workers\.dev$/.test(u) && !confirm('Esa dirección no parece de Cloudflare (…workers.dev). ¿Guardarla igual?')) return;
+    store.set('config', 'avisos', { url: u }).then(() => toast(u ? 'Servidor guardado. Toca “Probar aviso”.' : 'Servidor quitado')).catch(err => toast('Error: ' + err.message));
+  }
   else if (a === 'promoon') guardarPromos(S.promos.map(x => x.id === id ? { ...x, activa: x.activa === false } : x));
   else if (a === 'promodel') { const x = S.promos.find(p => p.id === id); if (x && confirm(`¿Borrar la promoción ${x.nombre}?`)) guardarPromos(S.promos.filter(p => p.id !== id)); }
   else if (a === 'ped') cambiarPedido(id, b.dataset.e);
@@ -1058,10 +1068,9 @@ function sheetLlego(id) {
 /* ---------- avisos de prueba, importar, exportar ---------- */
 async function probar() {
   if (!S.ntfy || !S.ntfy[S.who]) return;
-  try {
-    await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: S.ntfy[S.who], title: 'The Brothers', message: '¡Las notificaciones ya funcionan! 🔥', tags: ['tada'], click: location.origin + location.pathname }) });
-    toast('Aviso enviado. Revisa ntfy.');
-  } catch { toast('No se pudo enviar. ¿Tienes internet?'); }
+  if (!S.avisosUrl) { toast(S.realRol === 'admin' ? 'Primero conecta el servidor de avisos (abajo).' : 'Los avisos todavía no están conectados.'); return; }
+  try { await enviarAviso([S.ntfy[S.who]], 'The Brothers', '¡Las notificaciones ya funcionan! 🔥', 'tada', ''); toast('Aviso enviado. Revisa ntfy.'); }
+  catch { toast('El servidor de avisos no respondió.'); }
 }
 async function importar(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
