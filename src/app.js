@@ -793,6 +793,7 @@ function sheetResurtir(id) {
   let tl = tallasDe(p);
   if (!tl.length) tl = p.cat === 'Gorras' ? ['Ajustable'] : [];
   const add = Object.fromEntries(tl.map(t => [t, 0]));
+  const orden = [...tl]; // el orden de las tallas (las llaves tipo "20" se ordenarían antes que "20.5")
   const abiertos = S.surtir.filter(o => o.pid === p.id && (o.estado === 'pendiente' || o.estado === 'pedido'));
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
@@ -805,23 +806,25 @@ function sheetResurtir(id) {
     <button class="btn big" id="rok" disabled>Sumar al stock</button>`, body => {
     const rows = body.querySelector('#rrows'), ok = body.querySelector('#rok');
     const draw = () => {
-      rows.innerHTML = Object.keys(add).map(t => {
+      rows.innerHTML = orden.map(t => {
         const n = Number((p.stock || {})[t]) || 0, a = add[t];
         return `<div class="stepper${a ? ' on' : ''}"><span class="tl">${esc(t)}<small>hay ${n}</small></span>
           <button type="button" class="sb" data-t="${esc(t)}" data-d="-1" aria-label="Quitar una de ${esc(t)}"${a ? '' : ' disabled'}>−</button>
-          <b class="sv" aria-live="polite">${a ? '+' + a : '0'}</b>
+          <input class="inp num sv" value="${a}" inputmode="numeric" data-t="${esc(t)}" aria-label="Piezas de ${esc(t)}" title="Toca para escribir">
           <button type="button" class="sb plus" data-t="${esc(t)}" data-d="1" aria-label="Sumar una de ${esc(t)}">+</button></div>`;
       }).join('') || '';
-      const tot = Object.values(add).reduce((x, y) => x + y, 0);
       const pre = PRESET_DE_CAT[p.cat] && PRESET_DE_CAT[p.cat] !== 'Gorras' ? presetDe(PRESET_DE_CAT[p.cat]) : [];
       const libres = pre.filter(t => !(t in add));
       body.querySelector('#rquick').innerHTML = libres.length ? libres.map(t => `<button type="button" class="chip sm" data-q="${esc(t)}">+ ${esc(t)}</button>`).join('') : '';
-      ok.disabled = !tot; ok.textContent = tot ? `Sumar ${tot} ${tot === 1 ? 'pieza' : 'piezas'} al stock` : 'Sumar al stock';
+      total();
     };
+    const total = () => { const tot = Object.values(add).reduce((x, y) => x + y, 0); ok.disabled = !tot; ok.textContent = tot ? `Sumar ${tot} ${tot === 1 ? 'pieza' : 'piezas'} al stock` : 'Sumar al stock'; };
     rows.onclick = e => { const b = e.target.closest('.sb'); if (!b) return; const t = b.dataset.t; add[t] = Math.max(0, (add[t] || 0) + Number(b.dataset.d)); draw(); };
-    body.querySelector('#rquick').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; add[b.dataset.q] = 1; draw(); };
+    rows.oninput = e => { const t = e.target.dataset.t; if (t == null) return; add[t] = Number(e.target.value.replace(/\D/g, '')) || 0; total(); e.target.closest('.stepper').classList.toggle('on', add[t] > 0); };
+    rows.addEventListener('focusin', e => { if (e.target.classList.contains('sv')) e.target.select(); });
+    body.querySelector('#rquick').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; if (!(b.dataset.q in add)) orden.push(b.dataset.q); add[b.dataset.q] = 1; draw(); };
     const nt = body.querySelector('#rnew');
-    const addT = () => { const t = nt.value.trim(); if (!t) return; if (!(t in add)) add[t] = 1; else add[t]++; nt.value = ''; draw(); };
+    const addT = () => { const t = nt.value.trim(); if (!t) return; if (!(t in add)) { add[t] = 1; orden.push(t); } else add[t]++; nt.value = ''; draw(); };
     body.querySelector('#raddt').onclick = addT;
     nt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addT(); } };
     ok.onclick = () => {
@@ -845,6 +848,21 @@ function sheetResurtir(id) {
 }
 
 /* ---------- alta / edición de producto (admin) ---------- */
+/* Fila de talla con − cantidad + (el número de en medio se puede escribir). */
+function qtyRow(t, n, i, label = 'Piezas', quitar = true) {
+  return `<div class="trow"><input class="inp tl-in" value="${esc(t)}" data-i="${i}" data-k="t" placeholder="Talla" aria-label="Talla">
+    <div class="qty"><button type="button" class="qb" data-i="${i}" data-d="-1" aria-label="Quitar una">−</button><input class="inp num" value="${n}" inputmode="numeric" data-i="${i}" data-k="n" aria-label="${label}" title="Toca para escribir"><button type="button" class="qb plus" data-i="${i}" data-d="1" aria-label="Sumar una">+</button></div>
+    ${quitar ? `<button type="button" class="x sm" data-rm="${i}" aria-label="Quitar talla">×</button>` : ''}</div>`;
+}
+// Conecta las filas: +/− cambian el número sin redibujar; escribir también funciona.
+function bindQty(box, rows, onChange = () => {}) {
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.qb'); if (!b) return;
+    const i = b.dataset.i; rows[i][1] = Math.max(0, (Number(rows[i][1]) || 0) + Number(b.dataset.d));
+    box.querySelector(`input[data-k="n"][data-i="${i}"]`).value = rows[i][1]; onChange();
+  });
+  box.addEventListener('focusin', e => { if (e.target.dataset.k === 'n') e.target.select(); });
+}
 function sheetEditar(id) {
   const p = id ? S.productos.get(id) : { cat: 'Tenis', tallas: [], stock: {} };
   let img = p.img || '', corte = p.corte || '';
@@ -877,7 +895,8 @@ function sheetEditar(id) {
       <p class="mute" id="fe-msg"></p>
     </form>`, body => {
     const tr = body.querySelector('#trows');
-    const draw = () => { tr.innerHTML = rows.map(([t, n], i) => `<div class="trow"><input class="inp" value="${esc(t)}" data-i="${i}" data-k="t" placeholder="Talla" aria-label="Talla"><input class="inp num" value="${n}" inputmode="numeric" data-i="${i}" data-k="n" aria-label="Piezas"><button type="button" class="x sm" data-rm="${i}" aria-label="Quitar">×</button></div>`).join('') || '<p class="mute sm">Sin tallas. Usa los botones de arriba o “Agregar talla”.</p>'; };
+    const draw = () => { tr.innerHTML = rows.map(([t, n], i) => qtyRow(t, n, i)).join(''); };
+    bindQty(tr, rows, () => { auto = false; });
     tr.oninput = e => { const i = e.target.dataset.i; if (i == null) return; auto = false; if (e.target.dataset.k === 't') rows[i][0] = e.target.value; else rows[i][1] = Number(e.target.value.replace(/\D/g, '')) || 0; };
     tr.onclick = e => { const r = e.target.dataset.rm; if (r != null) { auto = false; rows.splice(r, 1); draw(); } };
     body.querySelector('[name=cat]').onchange = e => {
@@ -1330,8 +1349,9 @@ function sheetLlego(id) {
       : '<p class="mute">No está en el catálogo.</p>'}
     <button class="btn big" id="lok">Marcar como llegado</button>`, body => {
     const lr = body.querySelector('#lrows');
-    const draw = () => { if (lr) lr.innerHTML = rows.map(([t, n], i) => `<div class="trow"><input class="inp" value="${esc(t)}" data-i="${i}" data-k="t" aria-label="Talla"><input class="inp num" value="${n || ''}" placeholder="0" inputmode="numeric" data-i="${i}" data-k="n" aria-label="Piezas que llegaron"></div>`).join(''); };
+    const draw = () => { if (lr) lr.innerHTML = rows.map(([t, n], i) => qtyRow(t, n, i, 'Piezas que llegaron', false)).join(''); };
     if (lr) {
+      bindQty(lr, rows);
       lr.oninput = e => { const i = e.target.dataset.i; if (i == null) return; if (e.target.dataset.k === 't') rows[i][0] = e.target.value.trim(); else rows[i][1] = Number(e.target.value.replace(/\D/g, '')) || 0; };
       body.querySelector('#ladd').onclick = () => { rows.push(['', 0]); draw(); };
       draw();

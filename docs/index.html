@@ -149,7 +149,7 @@ em.bad{color:#ff6b6b;font-style:normal;font-weight:700}
 .sb{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font:800 24px Inter,sans-serif;cursor:pointer}
 .sb.plus{background:var(--ok);border-color:var(--ok);color:#03210f}
 .sb:disabled{opacity:.35}
-.sv{text-align:center;font-size:19px}
+.stepper .sv{width:56px;text-align:center;font-weight:800;font-size:19px;padding:8px 2px;background-image:linear-gradient(var(--acc),var(--acc));background-size:60% 2px;background-position:50% 88%;background-repeat:no-repeat}
 .check{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px}
 .check input{width:22px;height:22px;accent-color:var(--ok)}
 .tool{display:flex;gap:8px;align-items:center;margin:4px 0 10px}
@@ -254,7 +254,12 @@ select.inp{appearance:none;-webkit-appearance:none}
 fieldset{border:1px solid var(--line);border-radius:16px;padding:10px 12px}
 legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 .trow{display:flex;gap:8px;align-items:center;margin:6px 0}
-.trow .num{max-width:90px;text-align:center}
+.trow .tl-in{flex:1;min-width:0;font-weight:800;text-align:center}
+.qty{display:flex;align-items:center;gap:4px;flex:none}
+.qb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font:800 22px Inter,sans-serif;cursor:pointer}
+.qb.plus{background:var(--ok);border-color:var(--ok);color:#03210f}
+.qty .num{width:58px;max-width:58px;text-align:center;font-weight:800;font-size:18px;padding:8px 4px;background-image:linear-gradient(var(--acc),var(--acc));background-size:60% 2px;background-position:50% 88%;background-repeat:no-repeat}
+
 .tfree{max-width:130px;min-height:40px;border-radius:999px;padding:6px 14px}
 .photo{border:1px dashed var(--line);border-radius:16px;min-height:150px;display:grid!important;place-items:center;overflow:hidden;cursor:pointer;color:var(--ink)!important}
 .photo img{width:100%;max-height:340px;object-fit:contain}
@@ -321,6 +326,6 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 
 <div id="sheet" hidden role="dialog" aria-modal="true"><div id="sheet-body"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261229154720"></script>
+<script type="module" src="app.js?v=20261229155233"></script>
 </body>
 </html>
