@@ -381,7 +381,6 @@ function viewPedidos() {
   <div class="list">${list.map(cardPedido).join('') || '<p class="empty">Nada por aquí.</p>'}</div>`;
 }
 function cardPedido(o) {
-  const p = S.productos.get(o.pid);
   const tel = String(o.tel || '').replace(/\D/g, '');
   const acts = [];
   if (o.estado === 'pendiente') acts.push(`<button class="btn sm" data-act="ped" data-id="${esc(o.id)}" data-e="listo">Ya está listo</button>`);
@@ -390,8 +389,8 @@ function cardPedido(o) {
   if (o.estado === 'cancelado' || o.estado === 'entregado') acts.push(`<button class="btn ghost sm" data-act="ped" data-id="${esc(o.id)}" data-e="pendiente">Regresar a pendiente</button>`);
   if (can.borrar()) acts.push(`<button class="btn danger sm" data-act="delped" data-id="${esc(o.id)}">Borrar</button>`);
   return `<article class="glass item">
-    <div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(o.nombre)}</b>
-      <small>${o.talla ? 'Talla ' + esc(o.talla) + ' · ' : ''}${o.cant || 1} pz${(o.cant || 1) > 1 ? 's' : ''}</small></div></div>
+    ${(o.items && o.items.length ? o.items : [o]).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid), 'th lg')}<div><b>${esc(it.nombre)}</b>
+      <small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.cant || 1} pz${(it.cant || 1) > 1 ? 's' : ''}</small></div></div>`).join('')}
     <dl class="kv">
       ${o.cliente || tel ? `<dt>Cliente</dt><dd>${o.cliente ? esc(o.cliente) + (tel ? ' · ' : '') : ''}${tel ? `<a href="https://wa.me/52${tel.slice(-10)}" target="_blank" rel="noopener">${esc(fmtTel(o.tel))}</a>` : ''}</dd>` : ''}
       ${o.anticipo ? `<dt>Anticipo</dt><dd>${money(o.anticipo)}</dd>` : ''}
@@ -969,6 +968,7 @@ function sheetVenta(pid, comoApartado = false) {
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2" id="vtitle">${comoApartado ? 'Apartado' : 'Venta'}</h2>
+    <div class="seg two-seg vmodo" id="vmodo" role="group" aria-label="Tipo"><button type="button" class="${comoApartado ? '' : 'on'}" data-m="venta">Venta</button><button type="button" class="${comoApartado ? 'on' : ''}" data-m="apartado">Apartado</button></div>
     ${apAbiertos && !comoApartado ? `<button type="button" class="btn ghost wide" id="vcobrarap">Cobrar apartado (${apAbiertos})</button>` : ''}
     <div id="cart"></div>
     <div id="vpromos"></div>
@@ -979,7 +979,6 @@ function sheetVenta(pid, comoApartado = false) {
       <div id="vdet"></div>
     </div>
     <div class="form" id="vend" hidden>
-      <div class="seg two-seg" id="vmodo" role="group" aria-label="Tipo"><button type="button" class="${comoApartado ? '' : 'on'}" data-m="venta">Venta</button><button type="button" class="${comoApartado ? 'on' : ''}" data-m="apartado">Apartado</button></div>
       <div id="apf" class="form" ${comoApartado ? '' : 'hidden'}>
         <label>WhatsApp<input class="inp" id="aptel" inputmode="tel"></label>
         <label>Deja de anticipo<input class="inp big" id="apant" inputmode="numeric" value="300"></label>
@@ -1162,40 +1161,62 @@ async function cancelarVenta(id) {
 /* ---------- pedido de cliente ---------- */
 function sheetPedido(pid) {
   let p = pid ? S.productos.get(pid) : null, talla = '', otro = false;
+  const items = [];
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Pedido de cliente</h2>
-    <form class="form" id="fp">
+    <div id="pitems"></div>
+    <div class="form" id="padd">
+      <h3 id="pmas" hidden>Agregar otro</h3>
       ${pickerHTML('pp', true)}
       <div id="pt"></div>
-      <label>Cantidad<input class="inp" name="cant" inputmode="numeric" value="1"></label>
+      <div class="two"><label>Cantidad<input class="inp" id="pcant" inputmode="numeric" value="1"></label><button type="button" class="btn ghost" id="paddbtn" hidden>+ Agregar</button></div>
+    </div>
+    <form class="form" id="fp">
       <label>WhatsApp<input class="inp" name="tel" inputmode="tel"></label>
       <label>Anticipo<input class="inp" name="anticipo" inputmode="numeric" placeholder="$"></label>
       <label>Entrega<select class="inp" name="entrega"><option>Recoge en tienda</option><option>Envío</option></select></label>
       <label id="dirw" hidden>Dirección<input class="inp" name="direccion"></label>
       <textarea class="inp" name="nota" rows="2" placeholder="Nota (opcional)" aria-label="Nota"></textarea>
       <button class="btn big" type="submit">Guardar pedido</button>
-      <p class="mute" id="pmsg"></p>
+      <p class="warn" id="pmsg" hidden></p>
     </form>`, body => {
-    const pt = body.querySelector('#pt');
-    const drawT = () => { pt.innerHTML = (p || otro) ? tallaChips(p, talla, false) : ''; const b = pt.querySelector('.tsel'); if (b) bindTallas(b, t => talla = t); };
+    const pt = body.querySelector('#pt'), addb = body.querySelector('#paddbtn'), cantI = body.querySelector('#pcant'), msg = body.querySelector('#pmsg');
+    const drawT = () => { pt.innerHTML = (p || otro) ? tallaChips(p, talla, false) : ''; const b = pt.querySelector('.tsel'); if (b) bindTallas(b, t => talla = t); addb.hidden = !(p || otro); };
+    const drawItems = () => {
+      body.querySelector('#pitems').innerHTML = items.map((it, i) => `<div class="glass citem"><div class="citem-row">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant + ' pz' + (it.cant > 1 ? 's' : '')].filter(Boolean).join(' · ')}</small></div><button type="button" class="x sm" data-rmi="${i}" aria-label="Quitar">×</button></div></div>`).join('');
+      body.querySelector('#pmas').hidden = !items.length;
+    };
     const api = bindPicker(body.querySelector('.picker'), x => { otro = x === 'otro'; p = otro ? null : x; talla = ''; drawT(); }, true);
+    // toma lo que está elegido y lo pasa a la lista; regresa false si falta el modelo
+    const tomar = () => {
+      if (!p && !otro) return true;
+      const nombre = p ? p.nombre : (body.querySelector('input[name=otro]') || {}).value?.trim();
+      if (!nombre) { msg.textContent = 'Escribe el modelo.'; msg.hidden = false; return false; }
+      items.push({ pid: p ? p.id : '', nombre, cat: p ? p.cat : '', talla, cant: Math.max(1, Number(cantI.value.replace(/\D/g, '')) || 1) });
+      p = null; otro = false; talla = ''; cantI.value = '1'; msg.hidden = true;
+      const chg = body.querySelector('.picker .chg'); if (chg) chg.click();
+      drawT(); drawItems(); return true;
+    };
+    addb.onclick = tomar;
+    body.querySelector('#pitems').onclick = e => { const i = e.target.dataset.rmi; if (i != null) { items.splice(i, 1); drawItems(); } };
     if (p) api.choose(p);
     const ent = body.querySelector('[name=entrega]'); ent.onchange = () => body.querySelector('#dirw').hidden = ent.value !== 'Envío';
     body.querySelector('#fp').onsubmit = async e => {
       e.preventDefault();
-      const fd = new FormData(e.target);
-      const nombre = p ? p.nombre : (fd.get('otro') || '').trim();
-      if (!nombre) { body.querySelector('#pmsg').textContent = 'Elige o escribe el modelo.'; return; }
+      if (!tomar()) return;
+      if (!items.length) { msg.textContent = 'Elige el producto.'; msg.hidden = false; return; }
+      const fd = new FormData(e.target), f0 = items[0];
       const data = {
-        pid: p ? p.id : '', nombre, cat: p ? p.cat : '', talla, cant: Math.max(1, Number(String(fd.get('cant')).replace(/\D/g, '')) || 1),
+        items, pid: f0.pid, nombre: items.length > 1 ? `${f0.nombre} + ${items.length - 1} más` : f0.nombre, cat: f0.cat, talla: items.length > 1 ? '' : f0.talla,
+        cant: items.reduce((a, it) => a + it.cant, 0),
         cliente: '', tel: fd.get('tel').trim(), anticipo: Number(String(fd.get('anticipo')).replace(/\D/g, '')) || 0,
         entrega: fd.get('entrega'), direccion: (fd.get('direccion') || '').trim(), nota: fd.get('nota').trim(),
         estado: 'pendiente', creadoPor: S.who, fecha: NOW
       };
       store.set('pedidos', store.newId('pedidos'), data).catch(err => toast('No se guardó: ' + err.message));
       closeSheet(); toast('Pedido guardado'); S.pedEst = 'pendiente'; if (S.tab !== 'pedidos') go('pedidos');
-      avisar(['daniel', 'jero'], `🛒 Pedido nuevo de ${NOMBRE[S.who]}`, `${data.cant} × ${nombre}${talla ? ' talla ' + talla : ''}${data.tel ? '\nWhatsApp: ' + fmtTel(data.tel) : ''}${data.entrega === 'Envío' ? ' · Envío ' + data.direccion : ''}${data.anticipo ? '\nAnticipo ' + money(data.anticipo) : ''}`, 'shopping_cart', 'pedidos');
+      avisar(['daniel', 'jero'], `🛒 Pedido nuevo de ${NOMBRE[S.who]}`, `${items.map(it => `${it.cant} × ${it.nombre}${it.talla ? ' talla ' + it.talla : ''}`).join('\n')}${data.tel ? '\nWhatsApp: ' + fmtTel(data.tel) : ''}${data.entrega === 'Envío' ? '\nEnvío ' + data.direccion : ''}${data.anticipo ? '\nAnticipo ' + money(data.anticipo) : ''}`, 'shopping_cart', 'pedidos');
     };
   });
 }
