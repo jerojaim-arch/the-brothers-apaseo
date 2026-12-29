@@ -680,16 +680,14 @@ function sheetProducto(id) {
     <p class="price lg">${p.precio ? money(p.precio) : 'Sin precio'}${p.minimo && S.rol !== 'jefe' ? ` <small class="mute">mínimo ${money(p.minimo)}</small>` : ''}</p>
     ${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
     <h3>Stock · ${stockTotal(p)} pzs</h3>
-    ${tl.some(t => Number((p.stock || {})[t]) > 0) ? `<div class="tgrid">${tl.filter(t => Number((p.stock || {})[t]) > 0).map(t => `<div class="tcell"><span>${esc(t)}</span><b>${Number(p.stock[t])} ${Number(p.stock[t]) === 1 ? 'pz' : 'pzs'}</b></div>`).join('')}</div>` : (tl.length ? '<p class="mute">Sin piezas.</p>' : '')}
+    ${tl.some(t => Number((p.stock || {})[t]) > 0) ? `<div class="tgrid">${tl.filter(t => Number((p.stock || {})[t]) > 0).map(t => `<div class="tcell"><span>${esc(t)}</span><b>${Number(p.stock[t])} ${Number(p.stock[t]) === 1 ? 'pz' : 'pzs'}</b></div>`).join('')}</div>` : ''}
     <div class="acts col">
       ${can.crear() ? `<button class="btn ok" id="pr">+ Resurtir</button>` : ''}
-      ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
-      ${can.crear() ? `<button class="btn ghost" id="pp">Pedido de cliente</button><button class="btn ghost" id="ps">Pedir resurtido</button>` : ''}
       ${can.editar() ? `<button class="btn ghost" id="pe">Editar</button><button class="btn danger" id="pdel">Borrar producto</button>` : ''}
       ${can.crear() ? `<button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X' : '✕ Tachar'}</button>` : ''}
     </div>`, body => {
     const on = (i, f) => { const el = body.querySelector('#' + i); if (el) el.onclick = f; };
-    on('pv', () => sheetVenta(p.id)); on('pp', () => sheetPedido(p.id)); on('ps', () => sheetSurtir(p.id)); on('pe', () => sheetEditar(p.id));
+    on('pe', () => sheetEditar(p.id));
     on('pdel', async () => { if (confirm(`¿Borrar ${p.nombre}? No se puede deshacer.`)) { await store.del('productos', p.id); closeSheet(); toast('Producto borrado'); } });
     on('px', () => tachar(p.id, !p.tachado));
     on('pr', () => sheetResurtir(p.id));
