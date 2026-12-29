@@ -356,8 +356,8 @@ function viewStock() {
   </div>`}
   <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
   <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => all.some(p => p.cat === c))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
-  ${marcas.length > 1 ? `<div class="chips scroll cortes" role="group" aria-label="Marca">${['', ...marcas].map(c => `<button class="chip${c === S.marca ? ' on' : ''}" data-act="marca" data-c="${esc(c)}">${esc(c || 'Todas las marcas')}</button>`).join('')}</div>` : ''}
-  ${cortes.length ? `<div class="chips scroll cortes" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
+  ${marcas.length > 1 ? `<div class="chips scroll cortes sub" role="group" aria-label="Marca">${['', ...marcas].map(c => `<button class="chip${c === S.marca ? ' on' : ''}" data-act="marca" data-c="${esc(c)}">${esc(c || 'Todas las marcas')}</button>`).join('')}</div>` : ''}
+  ${cortes.length ? `<div class="chips scroll cortes sub" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
@@ -631,6 +631,7 @@ function pickerHTML(name, allowOther, cat = '') {
   return `<div class="picker" data-name="${name}" data-cat="${esc(cat)}">
     <input class="search" type="search" placeholder="Buscar…" aria-label="Buscar producto">
     ${cat ? '' : '<div class="chips scroll pcats"></div>'}
+    <div class="chips scroll psub sub" hidden></div>
     <ul class="plist" role="listbox"></ul>
     ${allowOther ? '<button type="button" class="linkbtn other">Escribir a mano</button>' : ''}
     <div class="picked" hidden></div>
@@ -638,7 +639,14 @@ function pickerHTML(name, allowOther, cat = '') {
 }
 function bindPicker(root, onPick, allowOther) {
   const inp = root.querySelector('input'), ul = root.querySelector('.plist'), picked = root.querySelector('.picked');
-  const pcs = root.querySelector('.pcats');
+  const pcs = root.querySelector('.pcats'), psub = root.querySelector('.psub');
+  // Opciones del segundo filtro: cortes en pantalones, marcas en tenis.
+  const subOpts = cat => {
+    const ps = [...S.productos.values()].filter(p => p.cat === cat);
+    if (cat === 'Pantalones') return CORTES.filter(c => ps.some(p => p.corte === c));
+    if (cat === 'Tenis') { const m = [...new Set(ps.map(marcaTenis).filter(Boolean))]; return m.length > 1 ? m.sort((a, b) => (MARCAS_TENIS.indexOf(a) + 1 || 99) - (MARCAS_TENIS.indexOf(b) + 1 || 99)) : []; }
+    return [];
+  };
   const draw = () => {
     const q = inp.value.trim();
     const pc = root.querySelector('.pcats');
@@ -647,11 +655,18 @@ function bindPicker(root, onPick, allowOther) {
       const cats = CATS.filter(c => [...S.productos.values()].some(p => p.cat === c));
       pc.innerHTML = ['', ...cats].map(c => `<button type="button" class="chip${(root.dataset.fcat || '') === c ? ' on' : ''}" data-fc="${c}">${c || 'Todo'}</button>`).join('');
     }
-    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 60);
+    const opts = subOpts(cat);
+    if (!opts.includes(root.dataset.fsub)) root.dataset.fsub = '';
+    const sub = root.dataset.fsub;
+    if (psub) {
+      psub.hidden = !opts.length || inp.hidden;
+      psub.innerHTML = ['', ...opts].map(c => `<button type="button" class="chip${sub === c ? ' on' : ''}" data-fs="${esc(c)}">${esc(c || (cat === 'Pantalones' ? 'Todos los cortes' : 'Todas las marcas'))}</button>`).join('');
+    }
+    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && (!sub || (cat === 'Pantalones' ? p.corte === sub : marcaTenis(p) === sub)) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 60);
     ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || (cat && !q ? `<li class="mute">No hay ${esc((PLURAL[cat] || PLURAL.Otros)[1])} en el catálogo.</li>` : '<li class="mute">No encontré ese modelo.</li>');
   };
   const choose = (p, otro) => {
-    inp.hidden = true; ul.hidden = true; if (pcs) pcs.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
+    inp.hidden = true; ul.hidden = true; if (pcs) pcs.hidden = true; if (psub) psub.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
     picked.hidden = false;
     picked.innerHTML = otro
       ? `<input class="inp" name="otro" placeholder="Modelo" required><button type="button" class="linkbtn chg">Cambiar</button>`
@@ -661,7 +676,8 @@ function bindPicker(root, onPick, allowOther) {
     onPick(otro ? 'otro' : p);
   };
   inp.oninput = draw;
-  if (pcs) pcs.onclick = e => { const b = e.target.closest('[data-fc]'); if (b) { root.dataset.fcat = b.dataset.fc; draw(); } };
+  if (pcs) pcs.onclick = e => { const b = e.target.closest('[data-fc]'); if (b) { root.dataset.fcat = b.dataset.fc; root.dataset.fsub = ''; draw(); } };
+  if (psub) psub.onclick = e => { const b = e.target.closest('[data-fs]'); if (b) { root.dataset.fsub = b.dataset.fs; draw(); } };
   ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (li) choose(S.productos.get(li.dataset.id)); };
   const ob = root.querySelector('.other'); if (ob) ob.onclick = () => choose(null, true);
   draw();
