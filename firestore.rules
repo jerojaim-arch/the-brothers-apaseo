@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function email() { return request.auth != null ? request.auth.token.email : ''; }
+    function esAdmin() { return email() == 'jero@thebrothers.app'; }
+    function esVendedor() { return email() == 'kilan@thebrothers.app'; }
+    function esJefe() { return email() == 'daniel@thebrothers.app'; }
+    function esEquipo() { return esAdmin() || esVendedor() || esJefe(); }
+    function quien() { return email().split('@')[0]; }
+    function soloCambia(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+
+    match /productos/{id} {
+      allow read: if esEquipo();
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin() || (esEquipo() && soloCambia(['stock', 'tallas', 'actualizado']));
+    }
+    match /ventas/{id} {
+      allow read: if esEquipo();
+      allow create: if (esAdmin() || esVendedor()) && request.resource.data.vendedor == quien();
+      allow update, delete: if esAdmin();
+    }
+    match /pedidos/{id} {
+      allow read: if esEquipo();
+      allow create: if (esAdmin() || esVendedor()) && request.resource.data.creadoPor == quien();
+      allow update: if esAdmin() || (esEquipo() && soloCambia(['estado', 'cambio', 'cambioPor']));
+      allow delete: if esAdmin();
+    }
+    match /surtir/{id} {
+      allow read: if esEquipo();
+      allow create: if (esAdmin() || esVendedor()) && request.resource.data.creadoPor == quien();
+      allow update: if esAdmin() || (esEquipo() && soloCambia(['estado', 'cambio', 'cambioPor']));
+      allow delete: if esAdmin();
+    }
+    match /config/{id} {
+      allow read: if esEquipo();
+      allow write: if esAdmin();
+    }
+  }
+}
