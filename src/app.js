@@ -9,14 +9,22 @@ const DOM = 'thebrothers.app';
 const USERS = { jero: 'admin', kilan: 'vendedor', daniel: 'jefe' };
 const NOMBRE = { jero: 'Jero', kilan: 'Kilan', daniel: 'Daniel' };
 const ROLTXT = { admin: 'Admin', vendedor: 'Vendedor', jefe: 'Jefe' };
-const CATS = ['Tenis', 'Chamarras', 'Gorras', 'Playeras', 'Pantalones', 'Otros'];
-const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Otros: ['otro', 'otros'] };
+const CATS = ['Tenis', 'Chamarras', 'Gorras', 'Playeras', 'Pantalones', 'Calcetas', 'Otros'];
+const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Calcetas: ['par de calcetas', 'pares de calcetas'], Otros: ['otro', 'otros'] };
 const PRESETS = {
   Tenis: ['22', '22.5', '23', '23.5', '24', '24.5', '25', '25.5', '26', '26.5', '27', '27.5', '28', '28.5', '29', '30'],
   Ropa: ['S', 'M', 'L', 'XL'],
+  Chamarras: ['CH', 'M', 'G', 'XG', '2XL'],
   Gorras: ['Ajustable']
 };
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
+const CAT1 = { Tenis: 'Tenis', Chamarras: 'Chamarra', Gorras: 'Gorra', Playeras: 'Playera', Pantalones: 'Pantalón', Calcetas: 'Calcetas', Otros: 'Otro' };
+const PROMOS_INI = [
+  { id: 'p1', nombre: 'Tenis + Chamarra', precio: 1200, partes: ['Tenis', 'Chamarras'], activa: true },
+  { id: 'p2', nombre: 'Tenis + Calcetas', precio: 1099, partes: ['Tenis', 'Calcetas'], activa: true },
+  { id: 'p3', nombre: 'Tenis + Pantalón', precio: 1300, partes: ['Tenis', 'Pantalones'], activa: true }
+];
+const promoNombre = partes => partes.map(c => CAT1[c] || c).join(' + ');
 const hoyStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fechaTxt = v => { const d = store.toDate(v); if (!d) return ''; return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 const horaTxt = v => { const d = store.toDate(v); return d ? d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : ''; };
@@ -31,7 +39,7 @@ function toast(msg) {
 /* ============ estado ============ */
 const S = {
   user: null, who: '', rol: '',
-  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], ntfy: null, draft: '', soloAbiertos: false,
+  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], ntfy: null, promos: [], draft: '', soloAbiertos: false,
   dia: hoyStr(), tab: 'hoy', cat: 'Todo', q: '', pedEst: 'pendiente', surEst: 'pendiente',
   ready: { productos: false, pedidos: false, surtir: false, chat: false },
   unsubs: [], ventasUnsub: null
@@ -122,10 +130,14 @@ function startData() {
   S.unsubs.push(store.watch('config', list => {
     const n = list.find(x => x.id === 'ntfy');
     S.ntfy = n || null;
+    const pr = list.find(x => x.id === 'promos');
+    S.promos = pr && Array.isArray(pr.lista) ? pr.lista : [];
+    if (!pr && S.rol === 'admin') store.set('config', 'promos', { lista: PROMOS_INI }).catch(console.error);
     if (!n && S.rol === 'admin') {
       store.set('config', 'ntfy', { jero: randTopic('jero'), kilan: randTopic('kilan'), daniel: randTopic('daniel') }).catch(console.error);
     }
     if (S.tab === 'mas') render();
+    if (typeof S.onPromos === 'function') S.onPromos();
   }));
   watchVentas();
 }
@@ -198,9 +210,14 @@ function viewHoy() {
   <div class="list">${vs.map(cardVenta).join('')}</div>` : '<p class="empty">Sin ventas.</p>'}`;
 }
 function cardVenta(v) {
+  const row = (it, conPrecio) => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', conPrecio ? `${it.cant} × ${money(it.precio)}` : ''].filter(Boolean).join(' · ')}</small></div></div>`;
+  const seen = new Set();
   const items = (v.items || []).map(it => {
-    const p = S.productos.get(it.pid);
-    return `<div class="vitem">${thumb(p)}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.cant} × ${money(it.precio)}</small></div></div>`;
+    if (!it.grp) return row(it, true);
+    if (seen.has(it.grp)) return '';
+    seen.add(it.grp);
+    const g = v.items.filter(x => x.grp === it.grp);
+    return `<div class="vpromo"><div class="ptag"><b>🏷 ${esc(it.promo)}</b><b>${money(g.reduce((a, x) => a + x.precio * x.cant, 0))}</b></div>${g.map(x => row(x, false)).join('')}</div>`;
   }).join('');
   return `<article class="glass item">
     <div class="ihead"><b class="amt">${money(v.total)}</b><span class="mute">${esc(horaTxt(v.fecha))} · ${esc(NOMBRE[v.vendedor] || v.vendedor)} · ${esc(v.pago || '')}</span></div>
@@ -399,6 +416,15 @@ function viewMas() {
     <p class="mute">Este código es solo tuyo.</p>`
       : '<p class="mute">Cargando…</p>'}
   </section>
+  ${S.rol !== 'jefe' ? `
+  <section class="glass box"><h2>Promociones</h2>
+    <div class="plist2">${S.promos.map(x => `<div class="prow${x.activa === false ? ' off' : ''}">
+      <div><b>${esc(x.nombre || promoNombre(x.partes || []))}</b><span>${money(x.precio)}</span></div>
+      ${can.editar() ? `<button class="chip${x.activa === false ? '' : ' on'}" data-act="promoon" data-id="${esc(x.id)}">${x.activa === false ? 'Pausada' : 'Activa'}</button>
+      <button class="x sm" data-act="promodel" data-id="${esc(x.id)}" aria-label="Borrar promoción">×</button>` : ''}
+    </div>`).join('') || '<p class="mute">Sin promociones.</p>'}</div>
+    ${can.editar() ? '<button class="btn ghost" data-act="promonew">+ Nueva promoción</button>' : ''}
+  </section>` : ''}
   ${S.rol === 'admin' ? `
   <section class="glass box"><h2>Catálogo</h2>
     <label class="btn ghost file">Cargar catálogo<input type="file" id="imp" accept=".json,application/json" hidden></label>
@@ -442,6 +468,9 @@ document.addEventListener('click', async e => {
   else if (a === 'chatopen') { S.soloAbiertos = true; render(); }
   else if (a === 'delmsg') { if (confirm('¿Borrar este mensaje?')) await store.del('chat', id); }
   else if (a === 'resurtir') sheetResurtir(id);
+  else if (a === 'promonew') sheetPromo();
+  else if (a === 'promoon') guardarPromos(S.promos.map(x => x.id === id ? { ...x, activa: x.activa === false } : x));
+  else if (a === 'promodel') { const x = S.promos.find(p => p.id === id); if (x && confirm(`¿Borrar la promoción ${x.nombre}?`)) guardarPromos(S.promos.filter(p => p.id !== id)); }
   else if (a === 'ped') cambiarPedido(id, b.dataset.e);
   else if (a === 'sur') cambiarSurtir(id, b.dataset.e);
   else if (a === 'llego') sheetLlego(id);
@@ -470,8 +499,8 @@ $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSh
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
 
 /* Selector de producto con buscador y fotos */
-function pickerHTML(name, allowOther) {
-  return `<div class="picker" data-name="${name}">
+function pickerHTML(name, allowOther, cat = '') {
+  return `<div class="picker" data-name="${name}" data-cat="${esc(cat)}">
     <input class="search" type="search" placeholder="Busca el modelo…" aria-label="Buscar producto">
     <ul class="plist" role="listbox"></ul>
     ${allowOther ? '<button type="button" class="linkbtn other">No está en la lista: escribir a mano</button>' : ''}
@@ -482,8 +511,9 @@ function bindPicker(root, onPick, allowOther) {
   const inp = root.querySelector('input'), ul = root.querySelector('.plist'), picked = root.querySelector('.picked');
   const draw = () => {
     const q = inp.value.trim();
-    const list = [...S.productos.values()].filter(p => matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, q ? 30 : 12);
-    ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || '<li class="mute">No encontré ese modelo.</li>';
+    const cat = root.dataset.cat;
+    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, q ? 30 : 12);
+    ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || (cat && !q ? `<li class="mute">No hay ${esc((PLURAL[cat] || PLURAL.Otros)[1])} en el catálogo.</li>` : '<li class="mute">No encontré ese modelo.</li>');
   };
   const choose = (p, otro) => {
     inp.hidden = true; ul.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
@@ -550,6 +580,43 @@ function tachar(id, si) {
   closeSheet(); toast(si ? `Tachado: ${p.nombre}` : `Ya no está tachado: ${p.nombre}`);
 }
 
+/* ---------- promociones (admin) ---------- */
+function guardarPromos(lista) {
+  S.promos = lista; render();
+  store.set('config', 'promos', { lista }).catch(err => toast('No se guardó: ' + err.message));
+}
+function sheetPromo() {
+  const partes = [];
+  openSheet(`
+    <button class="x" data-act="close" aria-label="Cerrar">×</button>
+    <h2 class="t2">Nueva promoción</h2>
+    <div class="form">
+      <label>¿Qué lleva?</label>
+      <div class="chips wrap" id="pcats">${CATS.map(c => `<button type="button" class="chip" data-c="${c}">+ ${esc(CAT1[c])}</button>`).join('')}</div>
+      <div id="pparts" class="pparts"></div>
+      <label>Precio de la promo<input class="inp" id="pprecio" inputmode="numeric" placeholder="$"></label>
+      <label>Nombre (opcional)<input class="inp" id="pnom"></label>
+      <p class="warn" id="pmsg" hidden></p>
+      <button class="btn big" id="psave">Guardar</button>
+    </div>`, body => {
+    const nom = body.querySelector('#pnom');
+    const draw = () => {
+      body.querySelector('#pparts').innerHTML = partes.map((c, i) => `<span class="pill">${esc(CAT1[c])} <button type="button" class="x sm" data-rp="${i}" aria-label="Quitar">×</button></span>`).join('<b class="plus">+</b>');
+      nom.placeholder = partes.length ? promoNombre(partes) : '';
+    };
+    body.querySelector('#pcats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { partes.push(b.dataset.c); draw(); } };
+    body.querySelector('#pparts').onclick = e => { const i = e.target.dataset.rp; if (i != null) { partes.splice(i, 1); draw(); } };
+    body.querySelector('#psave').onclick = () => {
+      const precio = Number(body.querySelector('#pprecio').value.replace(/\D/g, '')) || 0, m = body.querySelector('#pmsg');
+      if (partes.length < 2) { m.textContent = 'Agrega al menos 2 cosas.'; m.hidden = false; return; }
+      if (!precio) { m.textContent = 'Falta el precio.'; m.hidden = false; return; }
+      guardarPromos([...S.promos, { id: 'p' + Date.now().toString(36), nombre: nom.value.trim() || promoNombre(partes), precio, partes: [...partes], activa: true }]);
+      closeSheet(); toast('Promoción guardada');
+    };
+    draw();
+  });
+}
+
 /* ---------- resurtir rápido: sumar piezas por talla ---------- */
 function sheetResurtir(id) {
   const p = S.productos.get(id); if (!p) return;
@@ -576,7 +643,7 @@ function sheetResurtir(id) {
           <button type="button" class="sb plus" data-t="${esc(t)}" data-d="1" aria-label="Sumar una de ${esc(t)}">+</button></div>`;
       }).join('') || '';
       const tot = Object.values(add).reduce((x, y) => x + y, 0);
-      const pre = p.cat === 'Tenis' ? PRESETS.Tenis : (p.cat === 'Chamarras' || p.cat === 'Playeras') ? PRESETS.Ropa : [];
+      const pre = p.cat === 'Tenis' ? PRESETS.Tenis : p.cat === 'Chamarras' ? PRESETS.Chamarras : p.cat === 'Playeras' ? PRESETS.Ropa : [];
       const libres = pre.filter(t => !(t in add));
       body.querySelector('#rquick').innerHTML = libres.length ? libres.map(t => `<button type="button" class="chip sm" data-q="${esc(t)}">+ ${esc(t)}</button>`).join('') : '';
       ok.disabled = !tot; ok.textContent = tot ? `Sumar ${tot} ${tot === 1 ? 'pieza' : 'piezas'} al stock` : 'Sumar al stock';
@@ -625,7 +692,7 @@ function sheetEditar(id) {
       <label>Mínimo (regateo)<input class="inp" name="minimo" inputmode="numeric" value="${esc(p.minimo ?? '')}" placeholder="950"></label></div>
       <label>Descripción<textarea class="inp" name="desc" rows="2">${esc(p.desc || '')}</textarea></label>
       <fieldset><legend>Tallas y piezas</legend>
-        <div class="chips wrap"><button type="button" class="chip sm" data-pre="Tenis">Tallas de tenis</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
+        <div class="chips wrap"><button type="button" class="chip sm" data-pre="Tenis">Tallas de tenis</button><button type="button" class="chip sm" data-pre="Chamarras">CH a 2XL</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
         <div id="trows"></div>
         <button type="button" class="linkbtn" id="tadd">+ Agregar talla</button>
       </fieldset>
@@ -689,8 +756,10 @@ function sheetVenta(pid) {
   if (cur.p) cur.precio = cur.p.precio || 0;
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    <h2 class="t2">Registrar venta</h2>
+    <h2 class="t2">Venta</h2>
     <div id="cart"></div>
+    <div id="vpromos"></div>
+    <div class="form promo-flow" id="pf" hidden></div>
     <div class="form" id="vf">
       <h3 id="vh">Producto</h3>
       ${pickerHTML('vp')}
@@ -698,7 +767,7 @@ function sheetVenta(pid) {
     </div>
     <div class="form" id="vend" hidden>
       <label>Forma de pago<div class="chips wrap" id="pago">${PAGOS.map((p, i) => `<button type="button" class="chip sm${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div></label>
-      <label>Nota (opcional)<input class="inp" id="vnota" placeholder="Ej. promo chamarra + AF1"></label>
+      <label>Nota (opcional)<input class="inp" id="vnota"></label>
       <div class="total">Total <b id="vtot">$0</b></div>
       <button class="btn big" id="vsave">Guardar venta</button>
       <p class="mute" id="vmsg"></p>
@@ -706,12 +775,76 @@ function sheetVenta(pid) {
     let pago = PAGOS[0];
     const det = body.querySelector('#vdet');
     const drawCart = () => {
-      body.querySelector('#cart').innerHTML = cart.map((it, i) => `<div class="glass citem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.cant} × ${money(it.precio)}</small></div><button class="x sm" data-rmc="${i}" aria-label="Quitar">×</button></div>`).join('');
+      const seen = new Set();
+      body.querySelector('#cart').innerHTML = cart.map((it, i) => {
+        const line = `<div class="citem-row">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.grp ? '' : it.cant + ' × '}${money(it.precio)}</small></div>${it.grp ? '' : `<button class="x sm" data-rmc="${i}" aria-label="Quitar">×</button>`}</div>`;
+        if (!it.grp) return `<div class="glass citem">${line}</div>`;
+        if (seen.has(it.grp)) return '';
+        seen.add(it.grp);
+        const g = cart.filter(x => x.grp === it.grp), tot = g.reduce((a, x) => a + x.precio * x.cant, 0);
+        return `<div class="glass citem promo"><div class="ptag"><b>🏷 ${esc(it.promo)}</b><b>${money(tot)}</b><button class="x sm" data-rmg="${esc(it.grp)}" aria-label="Quitar promoción">×</button></div>${g.map(x => `<div class="citem-row">${thumb(S.productos.get(x.pid))}<div><b>${esc(x.nombre)}</b><small>${x.talla ? 'Talla ' + esc(x.talla) : ''}</small></div></div>`).join('')}</div>`;
+      }).join('');
+      drawPromoChips();
       body.querySelector('#vend').hidden = !cart.length;
       body.querySelector('#vh').textContent = cart.length ? 'Agregar otro producto (opcional)' : 'Producto';
       body.querySelector('#vtot').textContent = money(cart.reduce((a, it) => a + it.cant * it.precio, 0));
     };
-    body.querySelector('#cart').onclick = e => { const i = e.target.dataset.rmc; if (i != null) { cart.splice(i, 1); drawCart(); } };
+    body.querySelector('#cart').onclick = e => {
+      const i = e.target.dataset.rmc, g = e.target.dataset.rmg;
+      if (i != null) { cart.splice(i, 1); drawCart(); }
+      if (g) { for (let k = cart.length - 1; k >= 0; k--) if (cart[k].grp === g) cart.splice(k, 1); drawCart(); }
+    };
+    /* ---- promociones ---- */
+    const vf = body.querySelector('#vf'), pf = body.querySelector('#pf'), vp = body.querySelector('#vpromos');
+    let pm = null;
+    const drawPromoChips = () => {
+      const act = S.promos.filter(x => x.activa !== false);
+      vp.hidden = !!pm || !act.length;
+      vp.innerHTML = act.length ? `<h3>Promociones</h3><div class="promos">${act.map(x => `<button type="button" class="promo-chip" data-pm="${esc(x.id)}"><span>${esc(x.nombre || promoNombre(x.partes || []))}</span><b>${money(x.precio)}</b></button>`).join('')}</div>` : '';
+    };
+    S.onPromos = () => { if (body.isConnected) drawPromoChips(); else S.onPromos = null; };
+    vp.onclick = e => {
+      const b = e.target.closest('[data-pm]'); if (!b) return;
+      const def = S.promos.find(x => x.id === b.dataset.pm); if (!def || !(def.partes || []).length) return;
+      pm = { def, i: 0, sel: [] }; vf.hidden = true; drawPromoChips(); drawPromo();
+    };
+    const salirPromo = () => { pm = null; pf.hidden = true; pf.innerHTML = ''; vf.hidden = false; drawCart(); };
+    const drawPromo = () => {
+      const { def, i } = pm, cat = def.partes[i], n = def.partes.length, ult = i === n - 1;
+      let slot = { p: null, otro: false, talla: '' };
+      pf.hidden = false;
+      pf.innerHTML = `
+        <div class="ptag big"><b>🏷 ${esc(def.nombre || promoNombre(def.partes))}</b><b>${money(def.precio)}</b><button type="button" class="x sm" id="pmx" aria-label="Cancelar promoción">×</button></div>
+        <div class="psteps">${def.partes.map((c, k) => `<span class="${k < i ? 'ok' : k === i ? 'cur' : ''}">${k < i ? '✓ ' + esc(pm.sel[k].nombre) : esc(CAT1[c] || c)}</span>`).join('')}</div>
+        <h3>${esc(CAT1[cat] || cat)}</h3>
+        ${pickerHTML('pp' + i, true, cat === 'Otros' ? '' : cat)}
+        <div id="pdet"></div>
+        <p class="warn" id="pwarn" hidden></p>
+        <button type="button" class="btn big" id="pnext" disabled>${ult ? 'Agregar promoción' : 'Siguiente'}</button>`;
+      const pdet = pf.querySelector('#pdet'), next = pf.querySelector('#pnext'), pw = pf.querySelector('#pwarn');
+      const ready = () => { next.disabled = !(slot.p || slot.otro); };
+      bindPicker(pf.querySelector('.picker'), p => {
+        slot = { p: p && p !== 'otro' ? p : null, otro: p === 'otro', talla: '' };
+        pdet.innerHTML = slot.p || slot.otro ? `<label>Talla</label>${tallaChips(slot.p, '', !!slot.p)}` : '';
+        const tb = pdet.querySelector('.tsel'); if (tb) bindTallas(tb, t => { slot.talla = t; pw.hidden = true; });
+        ready();
+      }, true);
+      pf.querySelector('#pmx').onclick = salirPromo;
+      next.onclick = () => {
+        if (slot.p && tallasDe(slot.p).length && !slot.talla) { pw.textContent = 'Elige la talla.'; pw.hidden = false; return; }
+        let nombre = slot.p ? slot.p.nombre : '';
+        if (slot.otro) { const o = pf.querySelector('input[name=otro]'); nombre = o && o.value.trim(); if (!nombre) { pw.textContent = '¿Qué producto es?'; pw.hidden = false; return; } }
+        pm.sel.push({ pid: slot.p ? slot.p.id : '', nombre, cat: slot.p ? slot.p.cat || cat : cat, talla: slot.talla, base: slot.p ? Number(slot.p.precio) || 0 : 0 });
+        if (!ult) { pm.i++; drawPromo(); return; }
+        // reparte el precio de la promo entre las piezas (proporcional a su precio normal)
+        const w = pm.sel.map(x => x.base || 300), sum = w.reduce((a, b) => a + b, 0);
+        const precios = w.map(x => Math.round(def.precio * x / sum));
+        precios[precios.length - 1] = def.precio - precios.slice(0, -1).reduce((a, b) => a + b, 0);
+        const grp = 'g' + Date.now().toString(36);
+        pm.sel.forEach((x, k) => cart.push({ pid: x.pid, nombre: x.nombre, cat: x.cat, talla: x.talla, cant: 1, precio: precios[k], promo: def.nombre || promoNombre(def.partes), grp }));
+        salirPromo();
+      };
+    };
     const drawDet = () => {
       if (!cur.p) { det.innerHTML = ''; return; }
       const p = cur.p;
@@ -745,10 +878,11 @@ function sheetVenta(pid) {
     if (cur.p) pickerApi.choose(cur.p);
     body.querySelector('#pago').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pago = b.dataset.p; body.querySelectorAll('#pago .chip').forEach(x => x.classList.toggle('on', x === b)); };
     body.querySelector('#vsave').onclick = async () => {
-      if (cur.p && !cart.length) return;
+      if (!cart.length) return;
       const total = cart.reduce((a, it) => a + it.cant * it.precio, 0);
       const vid = store.newId('ventas');
-      const ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, nota: body.querySelector('#vnota').value.trim() } }];
+      const promos = [...new Map(cart.filter(it => it.grp).map(it => [it.grp, it.promo])).values()];
+      const ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, promos, nota: body.querySelector('#vnota').value.trim() } }];
       const dec = {};
       for (const it of cart) if (it.talla && S.productos.get(it.pid) && it.talla in (S.productos.get(it.pid).stock || {})) { const k = it.pid + '\u0000' + it.talla; dec[k] = (dec[k] || 0) + it.cant; }
       const byP = {};
@@ -758,7 +892,7 @@ function sheetVenta(pid) {
       try {
         store.batch(ops).catch(err => toast('No se guardó la venta: ' + err.message));
         closeSheet(); toast('Venta guardada · ' + money(total));
-        if (S.who !== 'jero') avisar(['jero'], `💵 Venta de ${NOMBRE[S.who]}: ${money(total)}`, cart.map(it => `${it.cant} × ${it.nombre}${it.talla ? ' (' + it.talla + ')' : ''}`).join('\n'), 'moneybag', 'hoy');
+        if (S.who !== 'jero') avisar(['jero'], `💵 Venta de ${NOMBRE[S.who]}: ${money(total)}`, [...promos.map(x => '🏷 ' + x), ...cart.map(it => `${it.cant} × ${it.nombre}${it.talla ? ' (' + it.talla + ')' : ''}`)].join('\n'), 'moneybag', 'hoy');
         if (S.dia !== hoyStr()) { S.dia = hoyStr(); watchVentas(); }
       } catch (err) { body.querySelector('#vmsg').textContent = 'Error: ' + err.message; body.querySelector('#vsave').disabled = false; }
     };
