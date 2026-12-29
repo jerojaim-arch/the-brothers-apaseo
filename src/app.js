@@ -186,6 +186,36 @@ function migrarTallasChamarras() {
     .map(p => { S.migrados.add(p.id); return { op: 'update', path: 'productos', id: p.id, fields: [['tallas', PRESETS.Chamarras], ['stock', {}], ['actualizado', NOW]] }; });
   if (ops.length) store.batch(ops).catch(console.error);
 }
+/* ---------- limpiar (solo Jero) ---------- */
+async function borrarEn(path, ids) {
+  for (let i = 0; i < ids.length; i += 400) await store.batch(ids.slice(i, i + 400).map(id => ({ op: 'delete', path, id })));
+}
+async function limpiar(q) {
+  try {
+    if (q === 'pedidos') {
+      if (!S.pedidos.length) return toast('No hay pedidos');
+      if (!confirm(`¿Borrar ${S.pedidos.length === 1 ? 'el pedido' : `los ${S.pedidos.length} pedidos`}? No se puede deshacer.`)) return;
+      await borrarEn('pedidos', S.pedidos.map(x => x.id)); toast('Pedidos borrados');
+    } else if (q === 'chat') {
+      const n = S.chat.length + S.surtir.length;
+      if (!n) return toast('El chat ya está vacío');
+      if (!confirm(`¿Borrar todo el chat? No se puede deshacer.`)) return;
+      await borrarEn('chat', S.chat.map(x => x.id)); await borrarEn('surtir', S.surtir.map(x => x.id)); toast('Chat borrado');
+    } else if (q === 'ventas') {
+      const vs = await store.all('ventas');
+      if (!vs.length) return toast('No hay ventas');
+      if (!confirm(`¿Borrar ${vs.length === 1 ? 'la venta' : `las ${vs.length} ventas`}? No se puede deshacer y no regresa piezas al stock.`)) return;
+      await borrarEn('ventas', vs.map(x => x.id)); toast('Ventas borradas');
+    } else if (q === 'stock') {
+      const ps = [...S.productos.values()];
+      if (!confirm(`¿Poner en 0 el stock de los ${ps.length} productos? Se quedan sus tallas.`)) return;
+      const ops = ps.map(p => ({ op: 'update', path: 'productos', id: p.id, fields: [['stock', Object.fromEntries(tallasDe(p).map(t => [t, 0]))], ['tachado', false], ['tachadoPor', ''], ['actualizado', NOW]] }));
+      for (let i = 0; i < ops.length; i += 400) await store.batch(ops.slice(i, i + 400));
+      toast('Stock en cero');
+    }
+    render();
+  } catch (err) { toast('No se pudo: ' + (err.message || err)); }
+}
 function go(tab) {
   if (!TABS[S.rol].includes(tab)) tab = TABS[S.rol][0];
   S.tab = tab;
@@ -464,6 +494,15 @@ function viewMas() {
     ${S.avisosUrl ? `<p class="okline">✓ Conectado</p>` : ''}
     <div class="tool"><input class="search" id="avurl" type="url" inputmode="url" placeholder="https://….workers.dev" value="${esc(S.avisosUrl)}" aria-label="Dirección del servidor de avisos"><button class="btn" data-act="avsave">Guardar</button></div>
   </section>` : ''}
+  ${S.realRol === 'admin' && !S.vista ? `
+  <section class="glass box"><h2>Limpiar</h2>
+    <div class="limpiar">
+      <button class="btn ghost" data-act="limpiar" data-q="pedidos">Borrar pedidos (${S.pedidos.length})</button>
+      <button class="btn ghost" data-act="limpiar" data-q="chat">Borrar chat (${S.chat.length + S.surtir.length})</button>
+      <button class="btn ghost" data-act="limpiar" data-q="ventas">Borrar ventas</button>
+      <button class="btn ghost" data-act="limpiar" data-q="stock">Stock en cero</button>
+    </div>
+  </section>` : ''}
   ${S.rol === 'admin' ? `
   <section class="glass box"><h2>Catálogo</h2>
     <label class="btn ghost file">Cargar catálogo<input type="file" id="imp" accept=".json,application/json" hidden></label>
@@ -509,6 +548,7 @@ document.addEventListener('click', async e => {
   else if (a === 'resurtir') sheetResurtir(id);
   else if (a === 'promonew') sheetPromo();
   else if (a === 'vista') cambiarVista(b.dataset.v);
+  else if (a === 'limpiar') limpiar(b.dataset.q);
   else if (a === 'avsave') {
     let u = ($('avurl').value || '').trim().replace(/\/+$/, '');
     if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
@@ -619,11 +659,12 @@ function sheetProducto(id) {
       ${can.crear() ? `<button class="btn ok" id="pr">+ Resurtir</button>` : ''}
       ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
       ${can.crear() ? `<button class="btn ghost" id="pp">Pedido de cliente</button><button class="btn ghost" id="ps">Pedir resurtido</button>` : ''}
-      ${can.editar() ? `<button class="btn ghost" id="pe">Editar producto y stock</button>` : ''}
+      ${can.editar() ? `<button class="btn ghost" id="pe">Editar</button><button class="btn danger" id="pdel">Borrar producto</button>` : ''}
       ${can.crear() ? `<button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X' : '✕ Tachar'}</button>` : ''}
     </div>`, body => {
     const on = (i, f) => { const el = body.querySelector('#' + i); if (el) el.onclick = f; };
     on('pv', () => sheetVenta(p.id)); on('pp', () => sheetPedido(p.id)); on('ps', () => sheetSurtir(p.id)); on('pe', () => sheetEditar(p.id));
+    on('pdel', async () => { if (confirm(`¿Borrar ${p.nombre}? No se puede deshacer.`)) { await store.del('productos', p.id); closeSheet(); toast('Producto borrado'); } });
     on('px', () => tachar(p.id, !p.tachado));
     on('pr', () => sheetResurtir(p.id));
   });
