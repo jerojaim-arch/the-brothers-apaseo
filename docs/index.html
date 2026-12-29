@@ -26,7 +26,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
 header{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top);background:rgba(11,12,14,.72);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
 .bar{max-width:1100px;margin:0 auto;padding:8px max(4vw,14px);display:flex;align-items:center;gap:10px}
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto}
-.brand img{width:40px;height:40px;object-fit:contain}
+.brand img{width:44px;height:44px;object-fit:contain}
 .brand b{font:400 17px 'Alfa Slab One',serif;letter-spacing:.5px;display:block;line-height:1.1}
 .brand span{font-size:12px;color:var(--mute)}
 #me{font-weight:700;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--glass)}
@@ -154,7 +154,7 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 /* login */
 #login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px}
 #login form{width:min(380px,100%);border-radius:24px;padding:26px 22px;display:flex;flex-direction:column;gap:12px}
-#login img{width:110px;margin:0 auto}
+#login img{width:min(230px,70%);margin:0 auto 4px}
 #login h1{text-align:center;font-size:26px;margin:0}
 #login p.mute{text-align:center;margin:0 0 6px}
 #l-msg{color:var(--warn);text-align:center;min-height:1.5em;margin:0}
@@ -168,8 +168,6 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 <section id="login" hidden>
   <form id="l-form" class="glass" autocomplete="on">
     <img src="icons/logo.webp" alt="The Brothers Urban Store">
-    <h1>The Brothers</h1>
-    <p class="mute">Apaseo el Grande</p>
     <label class="form"><span class="mute sm">Usuario</span><input class="inp" id="l-user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
     <label class="form"><span class="mute sm">Contraseña</span><input class="inp" id="l-pass" name="password" type="password" autocomplete="current-password" required></label>
     <button class="btn big" id="l-btn" type="submit">Entrar</button>
