@@ -1097,7 +1097,11 @@ async function importar(e) {
     const prods = o.productos || [];
     if (o.app !== 'thebrothers-apaseo' || !prods.length) throw new Error('formato');
     const existe = prods.filter(p => S.productos.has(p.id)).length;
-    if (!confirm(`Se van a cargar ${prods.length} productos${existe ? ` (${existe} ya existen y se actualizan sus datos, sin tocar el stock)` : ''}. ¿Continuar?`)) return;
+    // Catálogo "reemplazar": los productos que no vienen en el archivo se borran.
+    const ids = new Set(prods.map(p => p.id));
+    const borrar = o.reemplazar ? [...S.productos.keys()].filter(id => !ids.has(id)) : [];
+    if (!confirm(`Se van a cargar ${prods.length} productos${existe ? ` (${existe} ya existen y se actualizan sus datos, sin tocar el stock)` : ''}.${borrar.length ? `\n\nSe BORRAN ${borrar.length} productos que no vienen en el archivo.` : ''} ¿Continuar?`)) return;
+    for (let i = 0; i < borrar.length; i += 20) await store.batch(borrar.slice(i, i + 20).map(id => ({ op: 'delete', path: 'productos', id })));
     let n = 0;
     for (let i = 0; i < prods.length; i += 12) {
       const ops = prods.slice(i, i + 12).map(p => {
@@ -1109,7 +1113,7 @@ async function importar(e) {
       await store.batch(ops); n += ops.length;
       toast(`Cargando… ${n} de ${prods.length}`);
     }
-    toast(`Listo: ${n} productos cargados`);
+    toast(`Listo: ${n} productos cargados${borrar.length ? ` · ${borrar.length} borrados` : ''}`);
   } catch (err) {
     msg.textContent = err.message === 'formato' ? 'Ese archivo no es un catálogo de esta app.' : 'No se pudo cargar: ' + (err.message || err);
   }
