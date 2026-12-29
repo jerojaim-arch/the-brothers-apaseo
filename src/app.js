@@ -9,6 +9,8 @@ const DOM = 'thebrothers.app';
 const USERS = { jero: 'admin', kilan: 'vendedor', daniel: 'jefe' };
 const NOMBRE = { jero: 'Jero', kilan: 'Kilan', daniel: 'Daniel' };
 const ROLTXT = { admin: 'Admin', vendedor: 'Vendedor', jefe: 'Jefe' };
+const TABS = { admin: ['hoy', 'stock', 'pedidos', 'surtir', 'mas'], vendedor: ['hoy', 'stock', 'pedidos', 'surtir', 'mas'], jefe: ['pedidos', 'surtir', 'stock'] };
+const VISTAS = [['admin', 'Jero'], ['vendedor', 'Kilan'], ['jefe', 'Daniel']];
 const CATS = ['Tenis', 'Chamarras', 'Gorras', 'Playeras', 'Pantalones', 'Calcetas', 'Otros'];
 const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Calcetas: ['par de calcetas', 'pares de calcetas'], Otros: ['otro', 'otros'] };
 const PRESETS = {
@@ -77,11 +79,12 @@ store.onUser(async u => {
   if (!u) { S.user = null; showLogin(); return; }
   const who = (u.email || '').split('@')[0];
   if (!USERS[who]) { await store.logout(); showLogin('Este usuario no tiene acceso a la app.'); return; }
-  S.user = u; S.who = who; S.rol = USERS[who];
+  S.user = u; S.who = who; S.realRol = USERS[who];
+  let v = null; try { v = S.realRol === 'admin' ? sessionStorage.getItem('tb-vista') : null; } catch { /* nada */ }
   $('login').hidden = true; $('app').hidden = false;
-  document.body.dataset.rol = S.rol;
+  aplicarVista(v);
   startData();
-  go(location.hash.slice(1) || 'hoy');
+  go(location.hash.slice(1));
 });
 
 function showLogin(msg) {
@@ -132,8 +135,8 @@ function startData() {
     S.ntfy = n || null;
     const pr = list.find(x => x.id === 'promos');
     S.promos = pr && Array.isArray(pr.lista) ? pr.lista : [];
-    if (!pr && S.rol === 'admin') store.set('config', 'promos', { lista: PROMOS_INI }).catch(console.error);
-    if (!n && S.rol === 'admin') {
+    if (!pr && S.realRol === 'admin') store.set('config', 'promos', { lista: PROMOS_INI }).catch(console.error);
+    if (!n && S.realRol === 'admin') {
       store.set('config', 'ntfy', { jero: randTopic('jero'), kilan: randTopic('kilan'), daniel: randTopic('daniel') }).catch(console.error);
     }
     if (S.tab === 'mas') render();
@@ -148,8 +151,25 @@ function watchVentas() {
 }
 
 /* ============ navegación ============ */
+/* ---------- vistas: cada rol ve sus pestañas; Jero puede ver como Kilan o Daniel ---------- */
+function aplicarVista(v) {
+  S.vista = S.realRol === 'admin' && (v === 'vendedor' || v === 'jefe') ? v : null;
+  try { if (S.realRol === 'admin') { if (S.vista) sessionStorage.setItem('tb-vista', S.vista); else sessionStorage.removeItem('tb-vista'); } } catch { /* nada */ }
+  S.rol = S.vista || S.realRol;
+  document.body.dataset.rol = S.rol;
+  document.body.classList.toggle('previa', !!S.vista);
+  const tabs = TABS[S.rol];
+  const nav = document.querySelector('nav.bottom');
+  nav.style.setProperty('--ntabs', tabs.length);
+  nav.querySelectorAll('button').forEach(b => { const i = tabs.indexOf(b.dataset.tab); b.hidden = i < 0; b.style.order = i; });
+  const cu = $('cuenta'); cu.hidden = tabs.includes('mas');
+  const vb = $('vistabar'); vb.hidden = !S.vista;
+  if (S.vista) vb.innerHTML = `👁 ${S.vista === 'jefe' ? 'Daniel' : 'Kilan'} · <b>Volver</b>`;
+}
+function cambiarVista(v) { aplicarVista(v); closeSheet(); go(''); toast(S.vista ? `Viendo como ${S.vista === 'jefe' ? 'Daniel' : 'Kilan'}` : 'Tu vista'); }
+function sheetCuenta() { openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button><div class="cuenta-body">${viewMas()}</div>`); }
 function go(tab) {
-  if (!['hoy', 'stock', 'pedidos', 'surtir', 'mas'].includes(tab)) tab = 'hoy';
+  if (!TABS[S.rol].includes(tab)) tab = TABS[S.rol][0];
   S.tab = tab;
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('nav.bottom button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
@@ -158,6 +178,7 @@ function go(tab) {
   if (tab === 'surtir') requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 document.querySelectorAll('nav.bottom button').forEach(b => b.onclick = () => go(b.dataset.tab));
+$('cuenta').onclick = sheetCuenta;
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== S.tab) go(t); });
 
 function render() {
@@ -255,13 +276,13 @@ function viewStock() {
   const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
   return `
 
-  <div class="stats">
+  ${S.rol === 'jefe' ? '' : `<div class="stats">
     <div class="stat glass"><small>Modelos</small><strong>${all.length}</strong></div>
     <div class="stat glass"><small>Piezas</small><strong>${piezas}</strong></div>
     <div class="stat glass"><small>Agotados</small><strong>${agot}</strong></div>
-  </div>
+  </div>`}
   <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
-  <div class="chips scroll" id="cats">${['Todo', ...CATS].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
+  <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => all.some(p => p.cat === c))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
@@ -403,8 +424,10 @@ function enviarMensaje() {
 function viewMas() {
   const topic = S.ntfy && S.ntfy[S.who];
   return `
-  <section class="glass box"><h2>${esc(NOMBRE[S.who])} · ${ROLTXT[S.rol]}</h2>
+  <section class="glass box"><h2>${esc(NOMBRE[S.who])}</h2>
     <button class="btn ghost" data-act="logout">Cerrar sesión</button></section>
+  ${S.realRol === 'admin' ? `<section class="glass box"><h2>Ver la app como</h2>
+    <div class="seg">${VISTAS.map(([r, n]) => `<button class="${S.rol === r ? 'on' : ''}" data-act="vista" data-v="${r}">${n}</button>`).join('')}</div></section>` : ''}
   <section class="glass box"><h2>Notificaciones</h2>
     <ol class="steps">
       <li>Instala <b>ntfy</b> (Play Store o App Store).</li>
@@ -469,6 +492,7 @@ document.addEventListener('click', async e => {
   else if (a === 'delmsg') { if (confirm('¿Borrar este mensaje?')) await store.del('chat', id); }
   else if (a === 'resurtir') sheetResurtir(id);
   else if (a === 'promonew') sheetPromo();
+  else if (a === 'vista') cambiarVista(b.dataset.v);
   else if (a === 'promoon') guardarPromos(S.promos.map(x => x.id === id ? { ...x, activa: x.activa === false } : x));
   else if (a === 'promodel') { const x = S.promos.find(p => p.id === id); if (x && confirm(`¿Borrar la promoción ${x.nombre}?`)) guardarPromos(S.promos.filter(p => p.id !== id)); }
   else if (a === 'ped') cambiarPedido(id, b.dataset.e);
@@ -565,7 +589,7 @@ function sheetProducto(id) {
       ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
       ${can.crear() ? `<button class="btn ghost" id="pp">Pedido de cliente</button><button class="btn ghost" id="ps">Pedir resurtido</button>` : ''}
       ${can.editar() ? `<button class="btn ghost" id="pe">Editar producto y stock</button>` : ''}
-      <button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X' : '✕ Tachar'}</button>
+      ${can.crear() ? `<button class="btn ${p.tachado ? 'ghost' : 'danger'}" id="px">${p.tachado ? 'Quitar la X' : '✕ Tachar'}</button>` : ''}
     </div>`, body => {
     const on = (i, f) => { const el = body.querySelector('#' + i); if (el) el.onclick = f; };
     on('pv', () => sheetVenta(p.id)); on('pp', () => sheetPedido(p.id)); on('ps', () => sheetSurtir(p.id)); on('pe', () => sheetEditar(p.id));
