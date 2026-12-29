@@ -334,6 +334,7 @@ function cardVenta(v) {
     ${v.tipo ? `<p class="aptag">${{ anticipo: '🔖 Anticipo de apartado', abono: '💵 Abono de apartado', liquidacion: '✅ Apartado liquidado' }[v.tipo] || ''}${v.cliente || v.tel ? ' · ' + esc(v.cliente || fmtTel(v.tel)) : ''}</p>` : ''}
     ${items}
     ${v.nota ? `<p class="note">${esc(v.nota)}</p>` : ''}
+    ${v.comprobante ? `<button class="btn ghost sm compbtn" data-act="vercomp" data-id="${esc(v.id)}">🧾 Ver comprobante</button>` : ''}
     ${can.borrar() ? `<div class="acts"><button class="btn danger sm" data-act="delventa" data-id="${esc(v.id)}">${v.tipo ? 'Borrar pago' : 'Cancelar venta'}</button></div>` : ''}
   </article>`;
 }
@@ -617,6 +618,7 @@ document.addEventListener('click', async e => {
   else if (a === 'promonew') sheetPromo();
   else if (a === 'vista') cambiarVista(b.dataset.v);
   else if (a === 'apartadonew') sheetVenta(null, true);
+  else if (a === 'vercomp') { const v = S.ventas.find(x => x.id === id); if (v && v.comprobante) sheetComprobante(v); }
   else if (a === 'apcobrar') sheetCobrarApartado(id);
   else if (a === 'apcancel') cancelarApartado(id);
   else if (a === 'limpiar') limpiar(b.dataset.q);
@@ -1012,6 +1014,7 @@ function sheetCobrarApartado(id) {
     <div class="form">
       <label>Paga hoy<input class="inp big" id="apm" inputmode="numeric" value="${saldo}"></label>
       <div class="chips wrap" id="appago" role="group" aria-label="Forma de pago">${PAGOS.map((p, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div>
+      ${compHTML()}
       <button class="btn big" id="apok">Liquidar y entregar</button>
       <p class="warn" id="apmsg" hidden></p>
     </div>`, body => {
@@ -1019,7 +1022,8 @@ function sheetCobrarApartado(id) {
     const m = body.querySelector('#apm'), ok = body.querySelector('#apok');
     const upd = () => { const n = Number(m.value.replace(/\D/g, '')) || 0; ok.textContent = n >= saldo ? 'Liquidar y entregar' : `Abonar ${money(n)}`; };
     m.oninput = upd;
-    body.querySelector('#appago').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pago = b.dataset.p; body.querySelectorAll('#appago .chip').forEach(x => x.classList.toggle('on', x === b)); };
+    const comp = bindComp(body);
+    body.querySelector('#appago').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pago = b.dataset.p; body.querySelectorAll('#appago .chip').forEach(x => x.classList.toggle('on', x === b)); comp.mostrar(pago === 'Transferencia'); };
     ok.onclick = () => {
       const n = Math.min(saldo, Number(m.value.replace(/\D/g, '')) || 0), w = body.querySelector('#apmsg');
       if (!n) { w.textContent = '¿Cuánto paga?'; w.hidden = false; return; }
@@ -1027,7 +1031,7 @@ function sheetCobrarApartado(id) {
       const pagos = [...(a.pagos || []), { monto: n, dia: hoyStr(), por: S.who, pago }];
       const ops = [
         { op: 'update', path: 'apartados', id: a.id, fields: [['pagos', pagos], ['pagado', (a.pagado || 0) + n], ['estado', fin ? 'entregado' : 'abierto'], ['cambio', NOW], ['cambioPor', S.who]] },
-        { op: 'set', path: 'ventas', id: store.newId('ventas'), data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: fin ? 'liquidacion' : 'abono', apartado: a.id, cliente: a.cliente || '', tel: a.tel || '', items: fin ? a.items : [], total: n, pago, promos: fin ? (a.promos || []) : [] } }
+        { op: 'set', path: 'ventas', id: store.newId('ventas'), data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: fin ? 'liquidacion' : 'abono', apartado: a.id, cliente: a.cliente || '', tel: a.tel || '', items: fin ? a.items : [], total: n, pago, promos: fin ? (a.promos || []) : [], comprobante: pago === 'Transferencia' ? comp.valor() : '' } }
       ];
       store.batch(ops).catch(err => toast('No se guardó: ' + err.message));
       closeSheet(); toast(fin ? `Apartado liquidado · ${money(n)}` : `Abono de ${money(n)} · debe ${money(saldo - n)}`);
@@ -1045,6 +1049,26 @@ function cancelarApartado(id) {
   for (const pid in byP) ops.push({ op: 'update', path: 'productos', id: pid, fields: [...byP[pid], ['actualizado', NOW]] });
   store.batch(ops).catch(err => toast('Error: ' + err.message));
   toast('Apartado cancelado');
+}
+
+/* ---------- comprobante de transferencia (foto) ---------- */
+const compHTML = () => `<label class="comp" hidden><span class="ct">📎 Subir comprobante</span><input type="file" accept="image/*" hidden></label>`;
+// Muestra el botón solo con Transferencia; guarda la foto reducida. Regresa () => dataURL.
+function bindComp(box) {
+  let img = '';
+  const lab = box.querySelector('.comp'), inp = lab.querySelector('input');
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    lab.querySelector('.ct').textContent = 'Procesando…';
+    try { img = await resizeImage(f, 1100, .7); lab.innerHTML = `<img src="${img}" alt="Comprobante"><span class="ct">Cambiar comprobante</span>`; lab.append(inp); }
+    catch { lab.querySelector('.ct').textContent = 'No se pudo leer la foto'; }
+  };
+  return { mostrar(si) { lab.hidden = !si; }, valor: () => img };
+}
+function sheetComprobante(v) {
+  openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
+    <h2 class="t2">Comprobante · ${money(v.total)}</h2>
+    <img class="compbig" src="${esc(v.comprobante)}" alt="Comprobante de transferencia">`);
 }
 
 /* ---------- registrar venta ---------- */
@@ -1072,6 +1096,7 @@ function sheetVenta(pid, comoApartado = false) {
         <label>Deja de anticipo<input class="inp big" id="apant" inputmode="numeric" value="300"></label>
       </div>
       <div class="chips wrap" id="pago" role="group" aria-label="Forma de pago">${PAGOS.map((p, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div>
+      ${compHTML()}
       <input class="inp" id="vnota" placeholder="Nota (opcional)" aria-label="Nota">
       <div class="total">Total <b id="vtot">$0</b></div>
       <button class="btn big" id="vsave">${comoApartado ? 'Guardar apartado' : 'Guardar venta'}</button>
@@ -1188,13 +1213,15 @@ function sheetVenta(pid, comoApartado = false) {
     const pickerApi = bindPicker(pk, p => { cur = { p, talla: '', cant: 1, precio: p ? p.precio || 0 : 0 }; drawDet(); });
     const picker = { reset() { const c = pk.querySelector('.chg'); if (c) c.click(); } };
     if (cur.p) pickerApi.choose(cur.p);
-    body.querySelector('#pago').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pago = b.dataset.p; body.querySelectorAll('#pago .chip').forEach(x => x.classList.toggle('on', x === b)); };
+    const comp = bindComp(body.querySelector('#vend'));
+    body.querySelector('#pago').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pago = b.dataset.p; body.querySelectorAll('#pago .chip').forEach(x => x.classList.toggle('on', x === b)); comp.mostrar(pago === 'Transferencia'); };
     body.querySelector('#vsave').onclick = async () => {
       if (!cart.length) return;
       const total = cart.reduce((a, it) => a + it.cant * it.precio, 0);
       const vid = store.newId('ventas');
       const promos = [...new Map(cart.filter(it => it.grp).map(it => [it.grp, it.promo])).values()];
       const nota = body.querySelector('#vnota').value.trim(), vmsg = body.querySelector('#vmsg');
+      const comprobante = pago === 'Transferencia' ? comp.valor() : '';
       let ops, ap = null;
       if (modo === 'apartado') {
         const cliente = '', tel = body.querySelector('#aptel').value.trim();
@@ -1205,9 +1232,9 @@ function sheetVenta(pid, comoApartado = false) {
         ap = { quien: fmtTel(tel) || 'Cliente', ant };
         ops = [
           { op: 'set', path: 'apartados', id: apid, data: { fecha: NOW, dia: hoyStr(), creadoPor: S.who, cliente, tel, items: cart, total, promos, nota, pagos: [{ monto: ant, dia: hoyStr(), por: S.who, pago }], pagado: ant, estado: 'abierto' } },
-          { op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: 'anticipo', apartado: apid, cliente, tel, items: cart, total: ant, pago, promos, nota } }
+          { op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: 'anticipo', apartado: apid, cliente, tel, items: cart, total: ant, pago, promos, nota, comprobante } }
         ];
-      } else ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, promos, nota } }];
+      } else ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, promos, nota, comprobante } }];
       const dec = {};
       for (const it of cart) if (it.talla && S.productos.get(it.pid) && it.talla in (S.productos.get(it.pid).stock || {})) { const k = it.pid + '\u0000' + it.talla; dec[k] = (dec[k] || 0) + it.cant; }
       const byP = {};
