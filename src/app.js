@@ -320,7 +320,10 @@ function matches(p, q) {
 }
 function viewStock() {
   const all = [...S.productos.values()];
-  const list = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && matches(p, S.q))
+  const verCortes = S.cat === 'Pantalones';
+  const cortes = verCortes ? CORTES.filter(c => all.some(p => p.cat === 'Pantalones' && p.corte === c)) : [];
+  if (!cortes.includes(S.corte)) S.corte = '';
+  const list = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && matches(p, S.q))
     .sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
   const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
   const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
@@ -333,6 +336,7 @@ function viewStock() {
   </div>`}
   <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
   <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => all.some(p => p.cat === c))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
+  ${cortes.length ? `<div class="chips scroll cortes" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
@@ -343,7 +347,7 @@ function cardProd(p) {
   const pills = tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<span class="tpill${n ? '' : ' out'}">${esc(t)}<b>${n}</b></span>`; }).join('');
   return `<button class="card glass${p.tachado ? ' tach' : ''}" data-act="prod" data-id="${esc(p.id)}">
     <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
-      ${p.tachado ? XMARK : ''}<span class="badge${tot && !p.tachado ? '' : ' red'}">${p.tachado ? 'Tachado' : tot ? tot + ' pzs' : 'Agotado'}</span></div>
+      ${p.corte ? `<span class="ctag">${esc(p.corte)}</span>` : ''}${p.tachado ? XMARK : ''}<span class="badge${tot && !p.tachado ? '' : ' red'}">${p.tachado ? 'Tachado' : tot ? tot + ' pzs' : 'Agotado'}</span></div>
     <div class="body"><span class="name">${esc(p.nombre)}</span>
       <span class="mute sm">${esc([p.cat, p.corte, p.marca, p.color].filter(Boolean).join(' · '))}</span>
       <span class="price">${p.precio ? money(p.precio) : 'Sin precio'}</span>
@@ -536,7 +540,8 @@ document.addEventListener('click', async e => {
   if (bub) { const m = bub.parentElement, on = !m.classList.contains('sel'); document.querySelectorAll('.msg.sel').forEach(x => x.classList.remove('sel')); m.classList.toggle('sel', on); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'cat') { S.cat = b.dataset.c; render(); }
+  if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; render(); }
+  else if (a === 'corte') { S.corte = b.dataset.c; render(); }
   else if (a === 'dia') { const [y, m, d] = S.dia.split('-').map(Number); const nd = new Date(y, m - 1, d + Number(b.dataset.d)); if (hoyStr(nd) <= hoyStr()) { S.dia = hoyStr(nd); watchVentas(); render(); } }
   else if (a === 'prod') sheetProducto(id);
   else if (a === 'nuevo') sheetEditar(null);
