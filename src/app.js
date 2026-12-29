@@ -92,7 +92,7 @@ function showLogin(msg) {
 $('l-form').onsubmit = async e => {
   e.preventDefault();
   const u = norm($('l-user').value.trim()).replace(/\s+/g, '');
-  const p = $('l-pass').value;
+  const p = $('l-pass').value.trim(); // al copiar y pegar a veces se cuela un espacio
   if (!USERS[u] || !p) { $('l-msg').textContent = 'Usuario o contraseña incorrectos.'; return; }
   $('l-btn').disabled = true; $('l-msg').textContent = 'Entrando…';
   try { await store.login(`${u}@${DOM}`, p); $('l-pass').value = ''; }
