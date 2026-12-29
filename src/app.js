@@ -296,7 +296,7 @@ function cardVenta(v) {
   }).join('');
   return `<article class="glass item">
     <div class="ihead"><b class="amt">${money(v.total)}</b><span class="mute">${esc(horaTxt(v.fecha))} · ${esc(NOMBRE[v.vendedor] || v.vendedor)} · ${esc(v.pago || '')}</span></div>
-    ${v.tipo ? `<p class="aptag">${{ anticipo: '🔖 Anticipo de apartado', abono: '💵 Abono de apartado', liquidacion: '✅ Apartado liquidado' }[v.tipo] || ''}${v.cliente ? ' · ' + esc(v.cliente) : ''}</p>` : ''}
+    ${v.tipo ? `<p class="aptag">${{ anticipo: '🔖 Anticipo de apartado', abono: '💵 Abono de apartado', liquidacion: '✅ Apartado liquidado' }[v.tipo] || ''}${v.cliente || v.tel ? ' · ' + esc(v.cliente || fmtTel(v.tel)) : ''}</p>` : ''}
     ${items}
     ${v.nota ? `<p class="note">${esc(v.nota)}</p>` : ''}
     ${can.borrar() ? `<div class="acts"><button class="btn danger sm" data-act="delventa" data-id="${esc(v.id)}">${v.tipo ? 'Borrar pago' : 'Cancelar venta'}</button></div>` : ''}
@@ -393,7 +393,7 @@ function cardPedido(o) {
     <div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(o.nombre)}</b>
       <small>${o.talla ? 'Talla ' + esc(o.talla) + ' · ' : ''}${o.cant || 1} pz${(o.cant || 1) > 1 ? 's' : ''}</small></div></div>
     <dl class="kv">
-      <dt>Cliente</dt><dd>${esc(o.cliente || '—')}${tel ? ` · <a href="https://wa.me/52${tel.slice(-10)}" target="_blank" rel="noopener">WhatsApp ${esc(o.tel)}</a>` : ''}</dd>
+      ${o.cliente || tel ? `<dt>Cliente</dt><dd>${o.cliente ? esc(o.cliente) + (tel ? ' · ' : '') : ''}${tel ? `<a href="https://wa.me/52${tel.slice(-10)}" target="_blank" rel="noopener">${esc(fmtTel(o.tel))}</a>` : ''}</dd>` : ''}
       ${o.anticipo ? `<dt>Anticipo</dt><dd>${money(o.anticipo)}</dd>` : ''}
       <dt>Entrega</dt><dd>${esc(o.entrega || 'Tienda')}${o.direccion ? ' · ' + esc(o.direccion) : ''}</dd>
       <dt>Tomó</dt><dd>${esc(NOMBRE[o.creadoPor] || o.creadoPor || '')} · ${esc(fechaTxt(o.fecha))}</dd>
@@ -887,13 +887,15 @@ function resizeImage(file, max, q) {
 /* ---------- apartados ---------- */
 // El anticipo y los abonos entran a las ventas del día en que se pagan (dinero).
 // Las piezas se apartan del stock al crear el apartado y cuentan como vendidas el día que se liquida.
+const fmtTel = t => { const d = String(t || '').replace(/\D/g, '').slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : String(t || ''); };
+const apTitulo = a => a.cliente || fmtTel(a.tel) || ((a.items || [])[0] || {}).nombre || 'Apartado';
 const diasDesde = v => { const d = store.toDate(v); return d ? Math.floor((Date.now() - d.getTime()) / 864e5) : 0; };
 function cardApartado(a) {
   const saldo = Math.max(0, (a.total || 0) - (a.pagado || 0)), dd = diasDesde(a.fecha);
   const tel = String(a.tel || '').replace(/\D/g, '');
   const items = (a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant > 1 ? it.cant + ' pzs' : ''].filter(Boolean).join(' · ')}</small></div></div>`).join('');
   return `<article class="glass item apartado ${a.estado}">
-    <div class="ihead"><b>${esc(a.cliente || 'Cliente')}</b><span class="mute">${a.estado === 'abierto' ? (dd === 0 ? 'Hoy' : dd === 1 ? 'Hace 1 día' : `Hace ${dd} días`) : a.estado === 'entregado' ? 'Entregado' : 'Cancelado'}</span></div>
+    <div class="ihead"><b>${esc(apTitulo(a))}</b><span class="mute">${a.estado === 'abierto' ? (dd === 0 ? 'Hoy' : dd === 1 ? 'Hace 1 día' : `Hace ${dd} días`) : a.estado === 'entregado' ? 'Entregado' : 'Cancelado'}</span></div>
     ${items}
     <div class="apnums"><div><small>Total</small><b>${money(a.total)}</b></div><div><small>Dejó</small><b>${money(a.pagado)}</b></div><div class="debe"><small>Debe</small><b>${money(saldo)}</b></div></div>
     ${(a.pagos || []).length > 1 ? `<p class="mute">${a.pagos.map(p => `${money(p.monto)} el ${esc(diaCorto(p.dia))}`).join(' · ')}</p>` : ''}
@@ -910,14 +912,14 @@ function sheetElegirApartado() {
   const ab = S.apartados.filter(a => a.estado === 'abierto');
   openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Cobrar apartado</h2>
-    <div class="list">${ab.map(a => `<button class="glass item aprow" data-ap="${esc(a.id)}"><div><b>${esc(a.cliente)}</b><small>${esc((a.items || []).map(it => it.nombre).join(', '))}</small></div><b class="debe">${money((a.total || 0) - (a.pagado || 0))}</b></button>`).join('') || '<p class="empty">Sin apartados.</p>'}</div>`,
+    <div class="list">${ab.map(a => `<button class="glass item aprow" data-ap="${esc(a.id)}"><div><b>${esc(apTitulo(a))}</b><small>${esc((a.items || []).map(it => it.nombre).join(', '))}</small></div><b class="debe">${money((a.total || 0) - (a.pagado || 0))}</b></button>`).join('') || '<p class="empty">Sin apartados.</p>'}</div>`,
   body => { body.querySelector('.list').onclick = e => { const b = e.target.closest('[data-ap]'); if (b) sheetCobrarApartado(b.dataset.ap); }; });
 }
 function sheetCobrarApartado(id) {
   const a = S.apartados.find(x => x.id === id); if (!a || a.estado !== 'abierto') return;
   const saldo = Math.max(0, (a.total || 0) - (a.pagado || 0));
   openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
-    <h2 class="t2">${esc(a.cliente)}</h2>
+    <h2 class="t2">${esc(apTitulo(a))}</h2>
     ${(a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) : ''}</small></div></div>`).join('')}
     <div class="apnums"><div><small>Total</small><b>${money(a.total)}</b></div><div><small>Dejó</small><b>${money(a.pagado)}</b></div><div class="debe"><small>Debe</small><b>${money(saldo)}</b></div></div>
     <div class="form">
@@ -938,18 +940,18 @@ function sheetCobrarApartado(id) {
       const pagos = [...(a.pagos || []), { monto: n, dia: hoyStr(), por: S.who, pago }];
       const ops = [
         { op: 'update', path: 'apartados', id: a.id, fields: [['pagos', pagos], ['pagado', (a.pagado || 0) + n], ['estado', fin ? 'entregado' : 'abierto'], ['cambio', NOW], ['cambioPor', S.who]] },
-        { op: 'set', path: 'ventas', id: store.newId('ventas'), data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: fin ? 'liquidacion' : 'abono', apartado: a.id, cliente: a.cliente, items: fin ? a.items : [], total: n, pago, promos: fin ? (a.promos || []) : [] } }
+        { op: 'set', path: 'ventas', id: store.newId('ventas'), data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: fin ? 'liquidacion' : 'abono', apartado: a.id, cliente: a.cliente || '', tel: a.tel || '', items: fin ? a.items : [], total: n, pago, promos: fin ? (a.promos || []) : [] } }
       ];
       store.batch(ops).catch(err => toast('No se guardó: ' + err.message));
       closeSheet(); toast(fin ? `Apartado liquidado · ${money(n)}` : `Abono de ${money(n)} · debe ${money(saldo - n)}`);
-      if (S.who !== 'jero') avisar(['jero'], fin ? `✅ ${NOMBRE[S.who]} liquidó un apartado` : `💵 Abono de apartado (${NOMBRE[S.who]})`, `${a.cliente}: ${money(n)}${fin ? '' : ` · debe ${money(saldo - n)}`}`, 'moneybag', 'pedidos');
+      if (S.who !== 'jero') avisar(['jero'], fin ? `✅ ${NOMBRE[S.who]} liquidó un apartado` : `💵 Abono de apartado (${NOMBRE[S.who]})`, `${apTitulo(a)}: ${money(n)}${fin ? '' : ` · debe ${money(saldo - n)}`}`, 'moneybag', 'pedidos');
       if (S.dia !== hoyStr()) { S.dia = hoyStr(); watchVentas(); }
     };
   });
 }
 function cancelarApartado(id) {
   const a = S.apartados.find(x => x.id === id); if (!a) return;
-  if (!confirm(`¿Cancelar el apartado de ${a.cliente}? Las piezas regresan al stock. Lo que dejó (${money(a.pagado)}) sigue en ventas; si se lo regresaste, bórralo en Hoy.`)) return;
+  if (!confirm(`¿Cancelar el apartado de ${apTitulo(a)}? Las piezas regresan al stock. Lo que dejó (${money(a.pagado)}) sigue en ventas; si se lo regresaste, bórralo en Hoy.`)) return;
   const ops = [{ op: 'update', path: 'apartados', id, fields: [['estado', 'cancelado'], ['cambio', NOW], ['cambioPor', S.who]] }];
   const byP = {};
   for (const it of a.items || []) if (it.talla && S.productos.get(it.pid) && it.talla in (S.productos.get(it.pid).stock || {})) (byP[it.pid] ||= []).push([['stock', it.talla], INC(it.cant)]);
@@ -979,7 +981,6 @@ function sheetVenta(pid, comoApartado = false) {
     <div class="form" id="vend" hidden>
       <div class="seg two-seg" id="vmodo" role="group" aria-label="Tipo"><button type="button" class="${comoApartado ? '' : 'on'}" data-m="venta">Venta</button><button type="button" class="${comoApartado ? 'on' : ''}" data-m="apartado">Apartado</button></div>
       <div id="apf" class="form" ${comoApartado ? '' : 'hidden'}>
-        <label>Cliente<input class="inp" id="apcli"></label>
         <label>WhatsApp<input class="inp" id="aptel" inputmode="tel"></label>
         <label>Deja de anticipo<input class="inp big" id="apant" inputmode="numeric" value="300"></label>
       </div>
@@ -1109,16 +1110,15 @@ function sheetVenta(pid, comoApartado = false) {
       const nota = body.querySelector('#vnota').value.trim(), vmsg = body.querySelector('#vmsg');
       let ops, ap = null;
       if (modo === 'apartado') {
-        const cliente = body.querySelector('#apcli').value.trim(), tel = body.querySelector('#aptel').value.trim();
+        const cliente = '', tel = body.querySelector('#aptel').value.trim();
         const ant = Number(body.querySelector('#apant').value.replace(/\D/g, '')) || 0;
-        if (!cliente) { vmsg.textContent = 'Falta el nombre del cliente.'; return; }
         if (!ant) { vmsg.textContent = '¿Cuánto deja de anticipo?'; return; }
         if (ant >= total) { vmsg.textContent = 'Si paga todo, guárdalo como Venta.'; return; }
         const apid = store.newId('apartados');
-        ap = { cliente, ant };
+        ap = { quien: fmtTel(tel) || 'Cliente', ant };
         ops = [
           { op: 'set', path: 'apartados', id: apid, data: { fecha: NOW, dia: hoyStr(), creadoPor: S.who, cliente, tel, items: cart, total, promos, nota, pagos: [{ monto: ant, dia: hoyStr(), por: S.who, pago }], pagado: ant, estado: 'abierto' } },
-          { op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: 'anticipo', apartado: apid, cliente, items: cart, total: ant, pago, promos, nota } }
+          { op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, tipo: 'anticipo', apartado: apid, cliente, tel, items: cart, total: ant, pago, promos, nota } }
         ];
       } else ops = [{ op: 'set', path: 'ventas', id: vid, data: { fecha: NOW, dia: hoyStr(), vendedor: S.who, items: cart, total, pago, promos, nota } }];
       const dec = {};
@@ -1132,7 +1132,7 @@ function sheetVenta(pid, comoApartado = false) {
         closeSheet();
         if (ap) {
           toast(`Apartado guardado · dejó ${money(ap.ant)} · debe ${money(total - ap.ant)}`);
-          avisar(['jero', 'daniel'], `🔖 Apartado (${NOMBRE[S.who]})`, `${ap.cliente}: dejó ${money(ap.ant)} de ${money(total)}\n${cart.map(it => `${it.nombre}${it.talla ? ' (' + it.talla + ')' : ''}`).join('\n')}`, 'bookmark', 'pedidos');
+          avisar(['jero', 'daniel'], `🔖 Apartado (${NOMBRE[S.who]})`, `${ap.quien}: dejó ${money(ap.ant)} de ${money(total)}\n${cart.map(it => `${it.nombre}${it.talla ? ' (' + it.talla + ')' : ''}`).join('\n')}`, 'bookmark', 'pedidos');
           if (S.dia !== hoyStr()) { S.dia = hoyStr(); watchVentas(); }
           return;
         }
@@ -1169,7 +1169,6 @@ function sheetPedido(pid) {
       ${pickerHTML('pp', true)}
       <div id="pt"></div>
       <label>Cantidad<input class="inp" name="cant" inputmode="numeric" value="1"></label>
-      <label>Cliente<input class="inp" name="cliente" required></label>
       <label>WhatsApp<input class="inp" name="tel" inputmode="tel"></label>
       <label>Anticipo<input class="inp" name="anticipo" inputmode="numeric" placeholder="$"></label>
       <label>Entrega<select class="inp" name="entrega"><option>Recoge en tienda</option><option>Envío</option></select></label>
@@ -1190,13 +1189,13 @@ function sheetPedido(pid) {
       if (!nombre) { body.querySelector('#pmsg').textContent = 'Elige o escribe el modelo.'; return; }
       const data = {
         pid: p ? p.id : '', nombre, cat: p ? p.cat : '', talla, cant: Math.max(1, Number(String(fd.get('cant')).replace(/\D/g, '')) || 1),
-        cliente: fd.get('cliente').trim(), tel: fd.get('tel').trim(), anticipo: Number(String(fd.get('anticipo')).replace(/\D/g, '')) || 0,
+        cliente: '', tel: fd.get('tel').trim(), anticipo: Number(String(fd.get('anticipo')).replace(/\D/g, '')) || 0,
         entrega: fd.get('entrega'), direccion: (fd.get('direccion') || '').trim(), nota: fd.get('nota').trim(),
         estado: 'pendiente', creadoPor: S.who, fecha: NOW
       };
       store.set('pedidos', store.newId('pedidos'), data).catch(err => toast('No se guardó: ' + err.message));
       closeSheet(); toast('Pedido guardado'); S.pedEst = 'pendiente'; if (S.tab !== 'pedidos') go('pedidos');
-      avisar(['daniel', 'jero'], `🛒 Pedido nuevo de ${NOMBRE[S.who]}`, `${data.cant} × ${nombre}${talla ? ' talla ' + talla : ''}\nCliente: ${data.cliente}${data.entrega === 'Envío' ? ' · Envío ' + data.direccion : ''}${data.anticipo ? '\nAnticipo ' + money(data.anticipo) : ''}`, 'shopping_cart', 'pedidos');
+      avisar(['daniel', 'jero'], `🛒 Pedido nuevo de ${NOMBRE[S.who]}`, `${data.cant} × ${nombre}${talla ? ' talla ' + talla : ''}${data.tel ? '\nWhatsApp: ' + fmtTel(data.tel) : ''}${data.entrega === 'Envío' ? ' · Envío ' + data.direccion : ''}${data.anticipo ? '\nAnticipo ' + money(data.anticipo) : ''}`, 'shopping_cart', 'pedidos');
     };
   });
 }
@@ -1205,7 +1204,7 @@ async function cambiarPedido(id, estado) {
   store.update('pedidos', id, [['estado', estado], ['cambio', NOW], ['cambioPor', S.who]]).catch(err => toast('Error: ' + err.message));
   const txt = { listo: 'listo para entregar', entregado: 'entregado', cancelado: 'cancelado', pendiente: 'de vuelta en pendientes' }[estado];
   toast('Pedido ' + txt);
-  if (estado === 'listo' || estado === 'cancelado') avisar([o.creadoPor], `📦 Pedido ${txt}`, `${o.nombre}${o.talla ? ' talla ' + o.talla : ''} · ${o.cliente}`, 'package', 'pedidos');
+  if (estado === 'listo' || estado === 'cancelado') avisar([o.creadoPor], `📦 Pedido ${txt}`, `${o.nombre}${o.talla ? ' talla ' + o.talla : ''} ${o.tel ? ' · ' + fmtTel(o.tel) : ''}`, 'package', 'pedidos');
 }
 
 /* ---------- reabastecer ---------- */
