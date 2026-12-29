@@ -76,6 +76,11 @@ a{color:#ffd0b8}
 .ph{position:relative;aspect-ratio:1/1;background:rgba(255,255,255,.05);overflow:hidden;width:100%}
 .ph img{position:relative;z-index:1;width:100%;height:100%;object-fit:contain;display:block}
 .ph .badge{z-index:3}
+.card.agot .ph img:not(.bgblur),.bigwrap.agot img.big{filter:grayscale(.45) brightness(.78)}
+.agotband{position:absolute;left:0;right:0;bottom:10%;z-index:3;text-align:center;font:400 20px/1 'Alfa Slab One',serif;letter-spacing:.1em;text-transform:uppercase;color:#fff;background:rgba(196,36,36,.82);padding:7px 0;box-shadow:0 2px 12px rgba(0,0,0,.4)}
+.bigwrap .agotband{font-size:28px;padding:10px 0;bottom:8%}
+.card.agot .name{color:#ff9a9a}
+
 .ph .ctag{position:absolute;left:8px;bottom:8px;z-index:3;font:800 14px Inter,sans-serif;letter-spacing:.02em;padding:5px 11px;border-radius:999px;background:var(--acc);color:#1a0c04;box-shadow:0 2px 8px rgba(0,0,0,.45)}
 .cortes{margin-top:-2px}
 .ph img.bgblur,.bigwrap img.bgblur{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;filter:blur(18px) brightness(.5);transform:scale(1.25)}
@@ -315,6 +320,6 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 
 <div id="sheet" hidden role="dialog" aria-modal="true"><div id="sheet-body"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261229151350"></script>
+<script type="module" src="app.js?v=20261229152029"></script>
 </body>
 </html>
