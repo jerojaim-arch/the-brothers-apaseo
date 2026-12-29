@@ -23,6 +23,19 @@ const PRESETS = {
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
 const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
+const MARCAS_TENIS = ['Nike', 'Jordan', 'Adidas', 'New Balance', 'On Cloud', 'Louis Vuitton', 'Converse'];
+// Marca de un tenis para el filtro: Jordan va aparte de Nike; reconoce también por el nombre del modelo.
+function marcaTenis(p) {
+  const n = norm(p.nombre || ''), m = norm(p.marca || '');
+  if (n.includes('jordan') || m === 'jordan') return 'Jordan';
+  if (m.includes('louis') || n.includes('louis vuitton') || /^lv\b/.test(n)) return 'Louis Vuitton';
+  if (m === 'on' || m.includes('on cloud') || m === 'oncloud' || /\bon cloud\b/.test(n)) return 'On Cloud';
+  if (m.includes('new balance') || n.includes('new balance') || /^nb\b/.test(n)) return 'New Balance';
+  if (m.includes('converse') || n.includes('converse') || n.includes('chuck')) return 'Converse';
+  if (m.includes('adidas') || /adidas|samba|superstar|campus|gazelle|sply|yeezy/.test(n)) return 'Adidas';
+  if (m.includes('nike') || /nike|air force|air max|vapormax|shox|dunk|\bfree\b/.test(n)) return 'Nike';
+  return p.marca || '';
+}
 // Tallas base + cualquier talla nueva que ya tenga un producto de esa categoría (así una talla agregada sale en todos lados).
 function presetDe(key) {
   const base = PRESETS[key] || [];
@@ -328,7 +341,9 @@ function viewStock() {
   const verCortes = S.cat === 'Pantalones';
   const cortes = verCortes ? CORTES.filter(c => all.some(p => p.cat === 'Pantalones' && p.corte === c)) : [];
   if (!cortes.includes(S.corte)) S.corte = '';
-  const list = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && matches(p, S.q))
+  const marcas = S.cat === 'Tenis' ? [...new Set(all.filter(p => p.cat === 'Tenis').map(marcaTenis).filter(Boolean))].sort((a, b) => (MARCAS_TENIS.indexOf(a) + 1 || 99) - (MARCAS_TENIS.indexOf(b) + 1 || 99) || a.localeCompare(b)) : [];
+  if (!marcas.includes(S.marca)) S.marca = '';
+  const list = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && (!S.marca || marcaTenis(p) === S.marca) && matches(p, S.q))
     .sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
   const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
   const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
@@ -341,6 +356,7 @@ function viewStock() {
   </div>`}
   <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
   <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => all.some(p => p.cat === c))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
+  ${marcas.length > 1 ? `<div class="chips scroll cortes" role="group" aria-label="Marca">${['', ...marcas].map(c => `<button class="chip${c === S.marca ? ' on' : ''}" data-act="marca" data-c="${esc(c)}">${esc(c || 'Todas las marcas')}</button>`).join('')}</div>` : ''}
   ${cortes.length ? `<div class="chips scroll cortes" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
@@ -355,7 +371,7 @@ function cardProd(p) {
     <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
       ${p.corte ? `<span class="ctag">${esc(p.corte)}</span>` : ''}${p.tachado ? XMARK : ''}${agot ? '<span class="agotband">Agotado</span>' : `<span class="badge${p.tachado ? ' red' : ''}">${p.tachado ? 'Tachado' : tot + (tot === 1 ? ' pz' : ' pzs')}</span>`}</div>
     <div class="body"><span class="name">${esc(p.nombre)}</span>
-      <span class="mute sm">${esc([p.cat, p.corte, p.marca, p.color].filter(Boolean).join(' · '))}</span>
+      <span class="mute sm">${esc([p.cat, p.corte, p.cat === 'Tenis' ? marcaTenis(p) : p.marca, p.color].filter(Boolean).join(' · '))}</span>
       <span class="price">${p.precio ? money(p.precio) : 'Sin precio'}</span>
       ${pills ? `<div class="tpills">${pills}</div>` : ''}</div>
   </button>`;
@@ -555,7 +571,8 @@ document.addEventListener('click', async e => {
   if (bub) { const m = bub.parentElement, on = !m.classList.contains('sel'); document.querySelectorAll('.msg.sel').forEach(x => x.classList.remove('sel')); m.classList.toggle('sel', on); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; render(); }
+  if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; S.marca = ''; render(); }
+  else if (a === 'marca') { S.marca = b.dataset.c; render(); }
   else if (a === 'corte') { S.corte = b.dataset.c; render(); }
   else if (a === 'dia') { const [y, m, d] = S.dia.split('-').map(Number); const nd = new Date(y, m - 1, d + Number(b.dataset.d)); if (hoyStr(nd) <= hoyStr()) { S.dia = hoyStr(nd); watchVentas(); render(); } }
   else if (a === 'prod') sheetProducto(id);
@@ -811,6 +828,7 @@ function sheetEditar(id) {
       <label>Nombre<input class="inp" name="nombre" required value="${esc(p.nombre || '')}" ></label>
       <div class="two"><label>Tipo<select class="inp" name="cat">${CATS.map(c => `<option${c === p.cat ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
       <label>Marca<input class="inp" name="marca" value="${esc(p.marca || '')}"></label></div>
+      <div id="marcaw" ${p.cat === 'Tenis' ? '' : 'hidden'}><div class="chips wrap" id="marcas">${MARCAS_TENIS.map(m => `<button type="button" class="chip sm${norm(p.marca || '') === norm(m) ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
       <div id="cortew" ${p.cat === 'Pantalones' ? '' : 'hidden'}><label>Corte</label><div class="chips wrap" id="corte">${CORTES.map(c => `<button type="button" class="chip${c === corte ? ' on' : ''}" data-c="${c}">${c}</button>`).join('')}</div></div>
       <label>Color<input class="inp" name="color" value="${esc(p.color || '')}"></label>
       <div class="two"><label>Precio<input class="inp" name="precio" inputmode="numeric" value="${esc(p.precio ?? '')}"></label>
@@ -831,8 +849,13 @@ function sheetEditar(id) {
     tr.onclick = e => { const r = e.target.dataset.rm; if (r != null) { auto = false; rows.splice(r, 1); draw(); } };
     body.querySelector('[name=cat]').onchange = e => {
       body.querySelector('#cortew').hidden = e.target.value !== 'Pantalones';
+      body.querySelector('#marcaw').hidden = e.target.value !== 'Tenis';
       if (auto) { llenar(e.target.value); draw(); }
     };
+    const mi = body.querySelector('[name=marca]');
+    const marcaOn = () => body.querySelectorAll('#marcas [data-m]').forEach(x => x.classList.toggle('on', norm(x.dataset.m) === norm(mi.value)));
+    body.querySelector('#marcas').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { mi.value = b.dataset.m; marcaOn(); } };
+    mi.addEventListener('input', marcaOn);
     body.querySelector('#corte').onclick = e => {
       const b = e.target.closest('[data-c]'); if (!b) return;
       corte = corte === b.dataset.c ? '' : b.dataset.c;
