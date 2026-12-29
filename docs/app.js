@@ -115,15 +115,9 @@ This typically indicates that your device does not have a healthy Internet conne
     <button class="btn ghost" data-act="logout">Cerrar sesi\xF3n</button></section>
   ${T.realRol==="admin"?`<section class="glass box"><h2>Ver la app como</h2>
     <div class="seg">${aN.map(([e,t])=>`<button class="${T.rol===e?"on":""}" data-act="vista" data-v="${e}">${t}</button>`).join("")}</div></section>`:""}
-  <section class="glass box"><h2>Notificaciones</h2>
-    <ol class="steps">
-      <li>Instala <b>ntfy</b> (Play Store o App Store).</li>
-      <li>Toca <b>+</b> y pega este c\xF3digo:</li>
-    </ol>
+  <section class="glass box"><h2>Avisos</h2>
     ${r?`<div class="code"><code id="topic">${K(r)}</code><button class="btn sm" data-act="copytopic">Copiar</button></div>
-    <ol class="steps" start="3"><li>Dale <b>Subscribe</b>.</li></ol>
-    <button class="btn ghost" data-act="probar">Probar aviso</button>
-    <p class="mute">Este c\xF3digo es solo tuyo.</p>`:'<p class="mute">Cargando\u2026</p>'}
+    <button class="btn ghost" data-act="probar">Probar aviso</button>`:'<p class="mute">Cargando\u2026</p>'}
   </section>
   ${T.rol!=="jefe"?`
   <section class="glass box"><h2>Promociones</h2>
