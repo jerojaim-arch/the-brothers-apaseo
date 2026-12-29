@@ -554,10 +554,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet'
 /* Selector de producto con buscador y fotos */
 function pickerHTML(name, allowOther, cat = '') {
   return `<div class="picker" data-name="${name}" data-cat="${esc(cat)}">
-    <input class="search" type="search" placeholder="Busca el modelo…" aria-label="Buscar producto">
+    <input class="search" type="search" placeholder="Buscar…" aria-label="Buscar producto">
     ${cat ? '' : '<div class="chips scroll pcats"></div>'}
     <ul class="plist" role="listbox"></ul>
-    ${allowOther ? '<button type="button" class="linkbtn other">No está en la lista: escribir a mano</button>' : ''}
+    ${allowOther ? '<button type="button" class="linkbtn other">Escribir a mano</button>' : ''}
     <div class="picked" hidden></div>
   </div>`;
 }
@@ -579,7 +579,7 @@ function bindPicker(root, onPick, allowOther) {
     inp.hidden = true; ul.hidden = true; if (pcs) pcs.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
     picked.hidden = false;
     picked.innerHTML = otro
-      ? `<input class="inp" name="otro" placeholder="¿Qué modelo? (ej. Jordan 4 azul)" required><button type="button" class="linkbtn chg">Cambiar</button>`
+      ? `<input class="inp" name="otro" placeholder="Modelo" required><button type="button" class="linkbtn chg">Cambiar</button>`
       : `<div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b><small>${esc([p.cat, p.color].filter(Boolean).join(' · '))}${p.precio ? ' · ' + money(p.precio) : ''}</small></div></div><button type="button" class="linkbtn chg">Cambiar</button>`;
     picked.querySelector('.chg').onclick = () => { inp.hidden = false; ul.hidden = false; if (pcs) pcs.hidden = false; picked.hidden = true; if (ob) ob.hidden = false; inp.value = ''; draw(); inp.focus(); onPick(null); };
     if (otro) picked.querySelector('input').focus();
@@ -653,10 +653,9 @@ function sheetPromo() {
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Nueva promoción</h2>
     <div class="form">
-      <label>¿Qué lleva?</label>
       <div class="chips wrap" id="pcats">${CATS.map(c => `<button type="button" class="chip" data-c="${c}">+ ${esc(CAT1[c])}</button>`).join('')}</div>
       <div id="pparts" class="pparts"></div>
-      <label>Precio de la promo<input class="inp" id="pprecio" inputmode="numeric" placeholder="$"></label>
+      <label>Precio<input class="inp" id="pprecio" inputmode="numeric" placeholder="$"></label>
       <label>Nombre (opcional)<input class="inp" id="pnom"></label>
       <p class="warn" id="pmsg" hidden></p>
       <button class="btn big" id="psave">Guardar</button>
@@ -746,12 +745,12 @@ function sheetEditar(id) {
     <h2 class="t2">${id ? 'Editar producto' : 'Nuevo producto'}</h2>
     <form id="fe" class="form">
       <label class="photo">${img ? `<img src="${esc(img)}" alt="">` : '<span>📷 Tomar o elegir foto</span>'}<input type="file" accept="image/*" hidden id="fe-img"></label>
-      <label>Nombre<input class="inp" name="nombre" required value="${esc(p.nombre || '')}" placeholder="Ej. Air Force 1 Blanco"></label>
+      <label>Nombre<input class="inp" name="nombre" required value="${esc(p.nombre || '')}" ></label>
       <div class="two"><label>Tipo<select class="inp" name="cat">${CATS.map(c => `<option${c === p.cat ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
-      <label>Marca<input class="inp" name="marca" value="${esc(p.marca || '')}" placeholder="Nike"></label></div>
-      <label>Color<input class="inp" name="color" value="${esc(p.color || '')}" placeholder="Blanco"></label>
-      <div class="two"><label>Precio<input class="inp" name="precio" inputmode="numeric" value="${esc(p.precio ?? '')}" placeholder="1000"></label>
-      <label>Mínimo (regateo)<input class="inp" name="minimo" inputmode="numeric" value="${esc(p.minimo ?? '')}" placeholder="950"></label></div>
+      <label>Marca<input class="inp" name="marca" value="${esc(p.marca || '')}"></label></div>
+      <label>Color<input class="inp" name="color" value="${esc(p.color || '')}"></label>
+      <div class="two"><label>Precio<input class="inp" name="precio" inputmode="numeric" value="${esc(p.precio ?? '')}"></label>
+      <label>Mínimo<input class="inp" name="minimo" inputmode="numeric" value="${esc(p.minimo ?? '')}"></label></div>
       <label>Descripción<textarea class="inp" name="desc" rows="2">${esc(p.desc || '')}</textarea></label>
       <fieldset><legend>Tallas y piezas</legend>
         <div class="chips wrap"><button type="button" class="chip sm" data-pre="Tenis">Tenis 20 a 29</button><button type="button" class="chip sm" data-pre="Chamarras">CH a 2XL</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
@@ -823,13 +822,13 @@ function sheetVenta(pid) {
     <div id="vpromos"></div>
     <div class="form promo-flow" id="pf" hidden></div>
     <div class="form" id="vf">
-      <h3 id="vh">Producto</h3>
+      <h3 id="vh" hidden>Agregar otro</h3>
       ${pickerHTML('vp')}
       <div id="vdet"></div>
     </div>
     <div class="form" id="vend" hidden>
-      <label>Forma de pago<div class="chips wrap" id="pago">${PAGOS.map((p, i) => `<button type="button" class="chip sm${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div></label>
-      <label>Nota (opcional)<input class="inp" id="vnota"></label>
+      <div class="chips wrap" id="pago" role="group" aria-label="Forma de pago">${PAGOS.map((p, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-p="${p}">${p}</button>`).join('')}</div>
+      <input class="inp" id="vnota" placeholder="Nota (opcional)" aria-label="Nota">
       <div class="total">Total <b id="vtot">$0</b></div>
       <button class="btn big" id="vsave">Guardar venta</button>
       <p class="mute" id="vmsg"></p>
@@ -848,7 +847,7 @@ function sheetVenta(pid) {
       }).join('');
       drawPromoChips();
       body.querySelector('#vend').hidden = !cart.length;
-      body.querySelector('#vh').textContent = cart.length ? 'Agregar otro producto (opcional)' : 'Producto';
+      body.querySelector('#vh').hidden = !cart.length;
       body.querySelector('#vtot').textContent = money(cart.reduce((a, it) => a + it.cant * it.precio, 0));
     };
     body.querySelector('#cart').onclick = e => {
@@ -862,7 +861,7 @@ function sheetVenta(pid) {
     const drawPromoChips = () => {
       const act = S.promos.filter(x => x.activa !== false);
       vp.hidden = !!pm || !act.length;
-      vp.innerHTML = act.length ? `<h3>Promociones</h3><div class="promos">${act.map(x => `<button type="button" class="promo-chip" data-pm="${esc(x.id)}"><span>${esc(x.nombre || promoNombre(x.partes || []))}</span><b>${money(x.precio)}</b></button>`).join('')}</div>` : '';
+      vp.innerHTML = act.length ? `<div class="promos">${act.map(x => `<button type="button" class="promo-chip" data-pm="${esc(x.id)}"><span>${esc(x.nombre || promoNombre(x.partes || []))}</span><b>${money(x.precio)}</b></button>`).join('')}</div>` : '';
     };
     S.onPromos = () => { if (body.isConnected) drawPromoChips(); else S.onPromos = null; };
     vp.onclick = e => {
@@ -878,7 +877,6 @@ function sheetVenta(pid) {
       pf.innerHTML = `
         <div class="ptag big"><b>🏷 ${esc(def.nombre || promoNombre(def.partes))}</b><b>${money(def.precio)}</b><button type="button" class="x sm" id="pmx" aria-label="Cancelar promoción">×</button></div>
         <div class="psteps">${def.partes.map((c, k) => `<span class="${k < i ? 'ok' : k === i ? 'cur' : ''}">${k < i ? '✓ ' + esc(pm.sel[k].nombre) : esc(CAT1[c] || c)}</span>`).join('')}</div>
-        <h3>${esc(CAT1[cat] || cat)}</h3>
         ${pickerHTML('pp' + i, true, cat === 'Otros' ? '' : cat)}
         <div id="pdet"></div>
         <p class="warn" id="pwarn" hidden></p>
@@ -887,7 +885,7 @@ function sheetVenta(pid) {
       const ready = () => { next.disabled = !(slot.p || slot.otro); };
       bindPicker(pf.querySelector('.picker'), p => {
         slot = { p: p && p !== 'otro' ? p : null, otro: p === 'otro', talla: '' };
-        pdet.innerHTML = slot.p || slot.otro ? `<label>Talla</label>${tallaChips(slot.p, '', !!slot.p)}` : '';
+        pdet.innerHTML = slot.p || slot.otro ? tallaChips(slot.p, '', !!slot.p) : '';
         const tb = pdet.querySelector('.tsel'); if (tb) bindTallas(tb, t => { slot.talla = t; pw.hidden = true; });
         ready();
       }, true);
@@ -911,7 +909,7 @@ function sheetVenta(pid) {
       if (!cur.p) { det.innerHTML = ''; return; }
       const p = cur.p;
       det.innerHTML = `
-        <label>Talla</label>${tallaChips(p, cur.talla)}
+        ${tallaChips(p, cur.talla)}
         <div class="two"><label>Cantidad<input class="inp" id="vc" inputmode="numeric" value="${cur.cant}"></label>
         <label>Precio c/u<input class="inp" id="vpz" inputmode="numeric" value="${cur.precio}"></label></div>
         ${p.minimo ? `<p class="mute sm">Precio normal ${money(p.precio)} · mínimo ${money(p.minimo)}</p>` : ''}
@@ -979,21 +977,20 @@ function sheetPedido(pid) {
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Pedido de cliente</h2>
     <form class="form" id="fp">
-      <h3>¿Qué pide?</h3>${pickerHTML('pp', true)}
+      ${pickerHTML('pp', true)}
       <div id="pt"></div>
       <label>Cantidad<input class="inp" name="cant" inputmode="numeric" value="1"></label>
-      <h3>Cliente</h3>
-      <label>Nombre<input class="inp" name="cliente" required placeholder="Ej. Juan Pérez"></label>
-      <label>Teléfono / WhatsApp<input class="inp" name="tel" inputmode="tel" placeholder="10 dígitos"></label>
-      <label>Anticipo<input class="inp" name="anticipo" inputmode="numeric" placeholder="300"></label>
+      <label>Cliente<input class="inp" name="cliente" required></label>
+      <label>WhatsApp<input class="inp" name="tel" inputmode="tel"></label>
+      <label>Anticipo<input class="inp" name="anticipo" inputmode="numeric" placeholder="$"></label>
       <label>Entrega<select class="inp" name="entrega"><option>Recoge en tienda</option><option>Envío</option></select></label>
-      <label id="dirw" hidden>Dirección / ciudad<input class="inp" name="direccion" placeholder="Ej. Celaya, col. Centro"></label>
-      <label>Nota<textarea class="inp" name="nota" rows="2" placeholder="Opcional"></textarea></label>
+      <label id="dirw" hidden>Dirección<input class="inp" name="direccion"></label>
+      <textarea class="inp" name="nota" rows="2" placeholder="Nota (opcional)" aria-label="Nota"></textarea>
       <button class="btn big" type="submit">Guardar pedido</button>
       <p class="mute" id="pmsg"></p>
     </form>`, body => {
     const pt = body.querySelector('#pt');
-    const drawT = () => { pt.innerHTML = (p || otro) ? `<label>Talla ${p && p.cat === 'Gorras' ? '(opcional)' : ''}</label>${tallaChips(p, talla, false)}` : ''; const b = pt.querySelector('.tsel'); if (b) bindTallas(b, t => talla = t); };
+    const drawT = () => { pt.innerHTML = (p || otro) ? tallaChips(p, talla, false) : ''; const b = pt.querySelector('.tsel'); if (b) bindTallas(b, t => talla = t); };
     const api = bindPicker(body.querySelector('.picker'), x => { otro = x === 'otro'; p = otro ? null : x; talla = ''; drawT(); }, true);
     if (p) api.choose(p);
     const ent = body.querySelector('[name=entrega]'); ent.onchange = () => body.querySelector('#dirw').hidden = ent.value !== 'Envío';
@@ -1029,10 +1026,10 @@ function sheetSurtir(pid) {
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Pedir resurtido</h2>
     <form class="form" id="fs">
-      <h3>¿Qué falta?</h3>${pickerHTML('sp', true)}
-      <label>Tallas que faltan<input class="inp" name="tallas" placeholder="Ej. 26, 27 y 28"></label>
-      <label>Cantidad aproximada<input class="inp" name="cant" inputmode="numeric" placeholder="Ej. 6"></label>
-      <label>Nota<textarea class="inp" name="nota" rows="2" placeholder="Ej. se acabaron, los piden mucho"></textarea></label>
+      ${pickerHTML('sp', true)}
+      <label>Tallas<input class="inp" name="tallas"></label>
+      <label>Cantidad<input class="inp" name="cant" inputmode="numeric"></label>
+      <textarea class="inp" name="nota" rows="2" placeholder="Nota (opcional)" aria-label="Nota"></textarea>
       <button class="btn big" type="submit">Mandar al chat</button>
       <p class="mute" id="smsg"></p>
     </form>`, body => {
@@ -1063,8 +1060,7 @@ function sheetLlego(id) {
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">Llegó: ${esc(o.nombre)}</h2>
-    ${p ? `<h3>Piezas que llegaron</h3>
-      <div id="lrows" class="form"></div><button type="button" class="linkbtn" id="ladd">+ Otra talla</button>`
+    ${p ? `      <div id="lrows" class="form"></div><button type="button" class="linkbtn" id="ladd">+ Otra talla</button>`
       : '<p class="mute">No está en el catálogo.</p>'}
     <button class="btn big" id="lok">Marcar como llegado</button>`, body => {
     const lr = body.querySelector('#lrows');
