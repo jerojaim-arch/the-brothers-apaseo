@@ -22,7 +22,7 @@ const PRESETS = {
 };
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
-const CORTES = ['Slim', 'Fit', 'Recto', 'Baggy'];
+const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
 // Tallas base + cualquier talla nueva que ya tenga un producto de esa categoría (así una talla agregada sale en todos lados).
 function presetDe(key) {
   const base = PRESETS[key] || [];
