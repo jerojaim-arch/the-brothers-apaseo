@@ -31,9 +31,9 @@ function toast(msg) {
 /* ============ estado ============ */
 const S = {
   user: null, who: '', rol: '',
-  productos: new Map(), pedidos: [], surtir: [], ventas: [], ntfy: null,
+  productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], ntfy: null, draft: '', soloAbiertos: false,
   dia: hoyStr(), tab: 'hoy', cat: 'Todo', q: '', pedEst: 'pendiente', surEst: 'pendiente',
-  ready: { productos: false, pedidos: false, surtir: false },
+  ready: { productos: false, pedidos: false, surtir: false, chat: false },
   unsubs: [], ventasUnsub: null
 };
 const can = {
@@ -113,6 +113,13 @@ function startData() {
     if (!first.surtir) changes.filter(c => c.type === 'added' && c.data.creadoPor !== S.who).forEach(c => toast('Reabastecer: ' + (c.data.nombre || '')));
     first.surtir = false; render();
   }));
+  let firstChat = true;
+  S.unsubs.push(store.watch('chat', (list, changes) => {
+    S.chat = list; S.ready.chat = true;
+    if (!firstChat && S.tab !== 'surtir') changes.filter(c => c.type === 'added' && c.data.de !== S.who && c.data.tipo === 'msg')
+      .forEach(c => toast(`💬 ${NOMBRE[c.data.de] || ''}: ${String(c.data.texto || '').slice(0, 60)}`));
+    firstChat = false; render();
+  }));
   S.unsubs.push(store.watch('config', list => {
     const n = list.find(x => x.id === 'ntfy');
     S.ntfy = n || null;
@@ -137,6 +144,7 @@ function go(tab) {
   document.querySelectorAll('nav.bottom button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   window.scrollTo(0, 0);
   render();
+  if (tab === 'surtir') requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 document.querySelectorAll('nav.bottom button').forEach(b => b.onclick = () => go(b.dataset.tab));
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== S.tab) go(t); });
@@ -145,14 +153,21 @@ function render() {
   if (!S.user) return;
   const pendP = S.pedidos.filter(p => p.estado === 'pendiente').length;
   const pendS = S.surtir.filter(p => p.estado === 'pendiente').length;
-  setBadge('b-pedidos', pendP); setBadge('b-surtir', pendS);
+  if (S.tab === 'surtir') marcarVisto();
+  setBadge('b-pedidos', pendP); setBadge('b-surtir', pendS + sinLeer());
   const v = $('view');
+  const ci = $('cmsg'), hadFocus = ci && document.activeElement === ci;
+  const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 220;
   if (S.tab === 'hoy') v.innerHTML = viewHoy();
   else if (S.tab === 'stock') v.innerHTML = viewStock();
   else if (S.tab === 'pedidos') v.innerHTML = viewPedidos();
   else if (S.tab === 'surtir') v.innerHTML = viewSurtir();
   else v.innerHTML = viewMas();
   bindView();
+  if (S.tab === 'surtir') {
+    const n = $('cmsg'); if (n && hadFocus) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    if (nearBottom) window.scrollTo(0, document.body.scrollHeight);
+  }
 }
 function setBadge(id, n) { const b = $(id); b.textContent = n; b.hidden = !n; }
 
@@ -289,19 +304,64 @@ function cardPedido(o) {
   </article>`;
 }
 
-/* ============ vista: REABASTECER ============ */
-const SUR_EST = [['pendiente', 'Por pedir'], ['pedido', 'Ya pedido'], ['llego', 'Llegó'], ['cancelado', 'Cancelado']];
-function viewSurtir() {
-  const list = S.surtir.filter(p => p.estado === S.surEst).sort((a, b) => (store.toDate(b.fecha) || 0) - (store.toDate(a.fecha) || 0));
-  const cnt = e => S.surtir.filter(p => p.estado === e).length;
-  return `
-  <div class="head"><h1>Reabastecer</h1>${can.crear() ? '<button class="btn" data-act="surtir">+ Pedir</button>' : ''}</div>
-  <p class="mute">Lo que falta en la tienda.</p>
-  <div class="chips scroll">${SUR_EST.map(([k, l]) => `<button class="chip sm${k === S.surEst ? ' on' : ''}" data-act="surest" data-e="${k}">${l} (${cnt(k)})</button>`).join('')}</div>
-  <div class="list">${list.map(cardSurtir).join('') || '<p class="empty">Nada por aquí.</p>'}</div>`;
+/* ============ vista: CHAT (los 3 + resurtido) ============ */
+const SUR_TXT = { pendiente: 'Por pedir', pedido: 'Ya pedido', llego: 'Llegó', cancelado: 'Cancelado' };
+const seenKey = () => 'tb-chat-visto-' + S.who;
+function leerVisto() { try { return Number(localStorage.getItem(seenKey())) || 0; } catch { return 0; } }
+function marcarVisto() { try { localStorage.setItem(seenKey(), String(Date.now())); } catch { /* sin almacenamiento */ } }
+const msOf = v => { const d = store.toDate(v); return d ? d.getTime() : Date.now(); };
+function sinLeer() {
+  if (S.tab === 'surtir') return 0;
+  const v = leerVisto();
+  return S.chat.filter(m => m.tipo === 'msg' && m.de !== S.who && msOf(m.fecha) > v).length;
 }
-function cardSurtir(o) {
-  const p = S.productos.get(o.pid);
+function diaSep(ms) {
+  const d = new Date(ms), h = new Date(); const y = new Date(); y.setDate(h.getDate() - 1);
+  if (hoyStr(d) === hoyStr(h)) return 'Hoy';
+  if (hoyStr(d) === hoyStr(y)) return 'Ayer';
+  return d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function viewSurtir() {
+  const abiertos = S.surtir.filter(o => o.estado === 'pendiente' || o.estado === 'pedido');
+  let items = [
+    ...S.chat.map(m => ({ k: m.tipo === 'evento' ? 'evt' : 'msg', ms: msOf(m.fecha), o: m })),
+    ...S.surtir.map(o => ({ k: 'req', ms: msOf(o.fecha), o }))
+  ];
+  if (S.soloAbiertos) items = abiertos.map(o => ({ k: 'req', ms: msOf(o.fecha), o }));
+  items.sort((a, b) => a.ms - b.ms);
+  items = items.slice(-200);
+  let last = '';
+  const html = items.map(it => {
+    const sep = diaSep(it.ms); const sh = sep !== last ? `<div class="daysep"><span>${esc(sep)}</span></div>` : ''; last = sep;
+    return sh + (it.k === 'req' ? bubbleReq(it.o) : it.k === 'evt' ? bubbleEvt(it.o) : bubbleMsg(it.o));
+  }).join('');
+  return `
+  <div class="head"><h1>Chat</h1></div>
+  <p class="mute">Jero, Kilan y Daniel. Lo que hay que resurtir también se pide aquí.</p>
+  <div class="chips scroll">
+    <button class="chip sm${S.soloAbiertos ? '' : ' on'}" data-act="chatall">Todo</button>
+    <button class="chip sm${S.soloAbiertos ? ' on' : ''}" data-act="chatopen">Resurtidos abiertos (${abiertos.length})</button>
+  </div>
+  <div class="chat">${html || `<p class="empty">${S.soloAbiertos ? 'No hay nada pendiente de resurtir.' : 'Todavía no hay mensajes. Escribe el primero.'}</p>`}</div>
+  <form class="composer" id="cform" autocomplete="off">
+    ${can.crear() ? '<button type="button" class="cbtn" data-act="surtir" aria-label="Pedir resurtido de un producto" title="Pedir resurtido">📦</button>' : ''}
+    <textarea id="cmsg" rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje">${esc(S.draft)}</textarea>
+    <button type="submit" class="csend" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+  </form>`;
+}
+function bubbleMsg(m) {
+  const me = m.de === S.who;
+  return `<div class="msg ${me ? 'me' : 'them'}">
+    ${me ? '' : `<span class="who">${esc(NOMBRE[m.de] || m.de)}</span>`}
+    <div class="bub">${esc(m.texto)}<span class="hr">${esc(horaTxt(m.fecha) || 'enviando…')}</span></div>
+    ${me || can.borrar() ? `<button class="delmsg" data-act="delmsg" data-id="${esc(m.id)}" aria-label="Borrar mensaje">Borrar</button>` : ''}
+  </div>`;
+}
+function bubbleEvt(m) {
+  return `<div class="evt">${esc(m.texto)} · ${esc(horaTxt(m.fecha))}</div>`;
+}
+function bubbleReq(o) {
+  const p = S.productos.get(o.pid); const me = o.creadoPor === S.who;
   const acts = [];
   if (o.estado === 'pendiente') acts.push(`<button class="btn sm" data-act="sur" data-id="${o.id}" data-e="pedido">Ya lo pedí</button>`);
   if (o.estado === 'pendiente' || o.estado === 'pedido') {
@@ -309,14 +369,26 @@ function cardSurtir(o) {
     acts.push(`<button class="btn ghost sm" data-act="sur" data-id="${o.id}" data-e="cancelado">Cancelar</button>`);
   }
   if (can.borrar()) acts.push(`<button class="btn danger sm" data-act="delsur" data-id="${o.id}">Borrar</button>`);
-  return `<article class="glass item">
-    <div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(o.nombre)}</b>
-      <small>${o.tallas ? 'Tallas: ' + esc(o.tallas) + ' · ' : ''}${o.cant ? o.cant + ' pzs' : ''}</small></div></div>
-    <dl class="kv"><dt>Pidió</dt><dd>${esc(NOMBRE[o.creadoPor] || '')} · ${esc(fechaTxt(o.fecha))}</dd>
-      ${o.cambio ? `<dt>Último cambio</dt><dd>${esc(NOMBRE[o.cambioPor] || '')} · ${esc(fechaTxt(o.cambio))}</dd>` : ''}</dl>
-    ${o.nota ? `<p class="note">${esc(o.nota)}</p>` : ''}
-    <div class="acts">${acts.join('')}</div>
-  </article>`;
+  const cerrado = o.estado === 'llego' || o.estado === 'cancelado';
+  return `<div class="msg ${me ? 'me' : 'them'} req${cerrado ? ' done' : ''}">
+    <span class="who">${me ? 'Pediste resurtir' : esc(NOMBRE[o.creadoPor] || '') + ' pidió resurtir'}</span>
+    <div class="bub">
+      <div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(o.nombre)}</b>
+        <small>${[o.tallas ? 'Tallas: ' + esc(o.tallas) : '', o.cant ? o.cant + ' pzs' : ''].filter(Boolean).join(' · ')}</small></div></div>
+      ${o.nota ? `<p class="note">${esc(o.nota)}</p>` : ''}
+      <span class="spill s-${o.estado}">${SUR_TXT[o.estado] || o.estado}${o.cambio ? ` · ${esc(NOMBRE[o.cambioPor] || '')} ${esc(horaTxt(o.cambio))}` : ''}</span>
+      ${acts.length && !cerrado ? `<div class="acts">${acts.join('')}</div>` : cerrado && can.borrar() ? `<div class="acts">${acts.join('')}</div>` : ''}
+      <span class="hr">${esc(horaTxt(o.fecha))}</span>
+    </div>
+  </div>`;
+}
+function enviarMensaje() {
+  const ci = $('cmsg'); const t = (ci ? ci.value : '').trim().slice(0, 1000);
+  if (!t) return;
+  S.draft = ''; ci.value = '';
+  store.set('chat', store.newId('chat'), { de: S.who, texto: t, tipo: 'msg', fecha: NOW }).catch(err => toast('No se envió: ' + err.message));
+  avisar(Object.keys(USERS), `💬 ${NOMBRE[S.who]}`, t, 'speech_balloon', 'surtir');
+  requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 
 /* ============ vista: MÁS ============ */
@@ -356,6 +428,14 @@ function bindView() {
   if (dia) dia.onchange = () => { if (dia.value) { S.dia = dia.value; watchVentas(); render(); } };
   const imp = $('imp');
   if (imp) imp.onchange = importar;
+  const cf = $('cform'), ci = $('cmsg');
+  if (cf) {
+    const grow = () => { ci.style.height = 'auto'; ci.style.height = Math.min(ci.scrollHeight, 140) + 'px'; };
+    ci.oninput = () => { S.draft = ci.value; grow(); };
+    ci.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); enviarMensaje(); } };
+    cf.onsubmit = e => { e.preventDefault(); enviarMensaje(); ci.focus(); };
+    grow();
+  }
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -368,7 +448,10 @@ document.addEventListener('click', async e => {
   else if (a === 'pedido') sheetPedido();
   else if (a === 'surtir') sheetSurtir();
   else if (a === 'pedest') { S.pedEst = b.dataset.e; render(); }
-  else if (a === 'surest') { S.surEst = b.dataset.e; render(); }
+  else if (a === 'chatall') { S.soloAbiertos = false; render(); window.scrollTo(0, document.body.scrollHeight); }
+  else if (a === 'chatopen') { S.soloAbiertos = true; render(); }
+  else if (a === 'delmsg') { if (confirm('¿Borrar este mensaje?')) await store.del('chat', id); }
+  else if (a === 'resurtir') sheetResurtir(id);
   else if (a === 'ped') cambiarPedido(id, b.dataset.e);
   else if (a === 'sur') cambiarSurtir(id, b.dataset.e);
   else if (a === 'llego') sheetLlego(id);
@@ -459,6 +542,7 @@ function sheetProducto(id) {
     ${tl.length ? `<div class="tgrid">${tl.map(t => { const n = Number((p.stock || {})[t]) || 0; return `<div class="tcell${n ? '' : ' out'}"><span>${esc(t)}</span><b>${n}</b></div>`; }).join('')}</div>` : '<p class="mute">Sin tallas registradas.</p>'}
     <p class="mute">Total: <b>${stockTotal(p)}</b> piezas</p>
     <div class="acts col">
+      ${can.crear() ? `<button class="btn ok" id="pr">+ Resurtir (sumar piezas)</button>` : ''}
       ${can.vender() ? `<button class="btn" id="pv">Vender</button>` : ''}
       ${can.crear() ? `<button class="btn ghost" id="pp">Hacer pedido de cliente</button><button class="btn ghost" id="ps">Pedir reabastecer</button>` : ''}
       ${can.editar() ? `<button class="btn ghost" id="pe">Editar producto y stock</button>` : ''}
@@ -467,6 +551,7 @@ function sheetProducto(id) {
     const on = (i, f) => { const el = body.querySelector('#' + i); if (el) el.onclick = f; };
     on('pv', () => sheetVenta(p.id)); on('pp', () => sheetPedido(p.id)); on('ps', () => sheetSurtir(p.id)); on('pe', () => sheetEditar(p.id));
     on('px', () => tachar(p.id, !p.tachado));
+    on('pr', () => sheetResurtir(p.id));
   });
 }
 function tachar(id, si) {
@@ -474,6 +559,64 @@ function tachar(id, si) {
   store.update('productos', id, [['tachado', si], ['tachadoPor', si ? S.who : ''], ['actualizado', NOW]])
     .catch(err => toast('Error: ' + err.message));
   closeSheet(); toast(si ? `Tachado: ${p.nombre}` : `Ya no está tachado: ${p.nombre}`);
+}
+
+/* ---------- resurtir rápido: sumar piezas por talla ---------- */
+function sheetResurtir(id) {
+  const p = S.productos.get(id); if (!p) return;
+  let tl = tallasDe(p);
+  if (!tl.length) tl = p.cat === 'Gorras' ? ['Ajustable'] : [];
+  const add = Object.fromEntries(tl.map(t => [t, 0]));
+  const abiertos = S.surtir.filter(o => o.pid === p.id && (o.estado === 'pendiente' || o.estado === 'pedido'));
+  openSheet(`
+    <button class="x" data-act="close" aria-label="Cerrar">×</button>
+    <div class="vitem" style="margin-top:34px">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b><small>Tienes ${stockTotal(p)} pzs</small></div></div>
+    <h2 class="t2">Resurtir</h2>
+    <p class="mute">Toca + por cada pieza que llegó. Se suma a lo que ya hay.</p>
+    <div id="rrows" class="steps-list"></div>
+    <div class="chips wrap" id="rquick"></div>
+    <div class="trow"><input class="inp" id="rnew" placeholder="Otra talla (ej. 27.5)" aria-label="Agregar otra talla"><button type="button" class="btn ghost sm" id="raddt">Agregar</button></div>
+    ${abiertos.length ? `<label class="check"><input type="checkbox" id="rcerrar" checked> Marcar como llegado lo que estaba pedido en el chat (${abiertos.length})</label>` : ''}
+    <button class="btn big" id="rok" disabled>Sumar al stock</button>`, body => {
+    const rows = body.querySelector('#rrows'), ok = body.querySelector('#rok');
+    const draw = () => {
+      rows.innerHTML = Object.keys(add).map(t => {
+        const n = Number((p.stock || {})[t]) || 0, a = add[t];
+        return `<div class="stepper${a ? ' on' : ''}"><span class="tl">${esc(t)}<small>hay ${n}</small></span>
+          <button type="button" class="sb" data-t="${esc(t)}" data-d="-1" aria-label="Quitar una de ${esc(t)}"${a ? '' : ' disabled'}>−</button>
+          <b class="sv" aria-live="polite">${a ? '+' + a : '0'}</b>
+          <button type="button" class="sb plus" data-t="${esc(t)}" data-d="1" aria-label="Sumar una de ${esc(t)}">+</button></div>`;
+      }).join('') || '<p class="mute">Este producto no tiene tallas. Agrega una abajo.</p>';
+      const tot = Object.values(add).reduce((x, y) => x + y, 0);
+      const pre = p.cat === 'Tenis' ? PRESETS.Tenis : (p.cat === 'Chamarras' || p.cat === 'Playeras') ? PRESETS.Ropa : [];
+      const libres = pre.filter(t => !(t in add));
+      body.querySelector('#rquick').innerHTML = libres.length ? `<span class="mute sm" style="width:100%">Toca una talla para agregarla:</span>` + libres.map(t => `<button type="button" class="chip sm" data-q="${esc(t)}">+ ${esc(t)}</button>`).join('') : '';
+      ok.disabled = !tot; ok.textContent = tot ? `Sumar ${tot} ${tot === 1 ? 'pieza' : 'piezas'} al stock` : 'Sumar al stock';
+    };
+    rows.onclick = e => { const b = e.target.closest('.sb'); if (!b) return; const t = b.dataset.t; add[t] = Math.max(0, (add[t] || 0) + Number(b.dataset.d)); draw(); };
+    body.querySelector('#rquick').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; add[b.dataset.q] = 1; draw(); };
+    const nt = body.querySelector('#rnew');
+    const addT = () => { const t = nt.value.trim(); if (!t) return; if (!(t in add)) add[t] = 1; else add[t]++; nt.value = ''; draw(); };
+    body.querySelector('#raddt').onclick = addT;
+    nt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addT(); } };
+    ok.onclick = () => {
+      const sum = Object.entries(add).filter(([, n]) => n > 0); if (!sum.length) return;
+      const tot = sum.reduce((x, [, n]) => x + n, 0);
+      const f = sum.map(([t, n]) => [['stock', t], INC(n)]);
+      const nuevas = sum.map(r => r[0]).filter(t => !tallasDe(p).includes(t));
+      if (nuevas.length) f.push(['tallas', [...tallasDe(p), ...nuevas]]);
+      if (p.tachado) { f.push(['tachado', false]); f.push(['tachadoPor', '']); }
+      f.push(['actualizado', NOW]);
+      const ops = [{ op: 'update', path: 'productos', id: p.id, fields: f }];
+      const cerrar = body.querySelector('#rcerrar');
+      if (cerrar && cerrar.checked) abiertos.forEach(o => ops.push({ op: 'update', path: 'surtir', id: o.id, fields: [['estado', 'llego'], ['cambio', NOW], ['cambioPor', S.who]] }));
+      const det = sum.map(([t, n]) => `${t} +${n}`).join(', ');
+      ops.push({ op: 'set', path: 'chat', id: store.newId('chat'), data: { de: S.who, tipo: 'evento', texto: `📦 ${NOMBRE[S.who]} resurtió ${p.nombre}: ${det}`, pid: p.id, fecha: NOW } });
+      store.batch(ops).catch(err => toast('No se guardó: ' + err.message));
+      closeSheet(); toast(`+${tot} al stock · ${p.nombre}`);
+    };
+    draw();
+  });
 }
 
 /* ---------- alta / edición de producto (admin) ---------- */
@@ -700,13 +843,14 @@ function sheetSurtir(pid) {
   let p = pid ? S.productos.get(pid) : null, otro = false;
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    <h2 class="t2">Pedir reabastecer</h2>
+    <h2 class="t2">Pedir resurtido</h2>
+    <p class="mute">Sale en el chat para los tres.</p>
     <form class="form" id="fs">
       <h3>¿Qué falta?</h3>${pickerHTML('sp', true)}
       <label>Tallas que faltan<input class="inp" name="tallas" placeholder="Ej. 26, 27 y 28"></label>
       <label>Cantidad aproximada<input class="inp" name="cant" inputmode="numeric" placeholder="Ej. 6"></label>
       <label>Nota<textarea class="inp" name="nota" rows="2" placeholder="Ej. se acabaron, los piden mucho"></textarea></label>
-      <button class="btn big" type="submit">Mandar a Daniel</button>
+      <button class="btn big" type="submit">Mandar al chat</button>
       <p class="mute" id="smsg"></p>
     </form>`, body => {
     const api = bindPicker(body.querySelector('.picker'), x => { otro = x === 'otro'; p = otro ? null : x; }, true);
@@ -718,8 +862,8 @@ function sheetSurtir(pid) {
       if (!nombre) { body.querySelector('#smsg').textContent = 'Elige o escribe el modelo.'; return; }
       const data = { pid: p ? p.id : '', nombre, tallas: fd.get('tallas').trim(), cant: Number(String(fd.get('cant')).replace(/\D/g, '')) || 0, nota: fd.get('nota').trim(), estado: 'pendiente', creadoPor: S.who, fecha: NOW };
       store.set('surtir', store.newId('surtir'), data).catch(err => toast('No se guardó: ' + err.message));
-      closeSheet(); toast('Enviado'); S.surEst = 'pendiente'; if (S.tab !== 'surtir') go('surtir');
-      avisar(['daniel', 'jero'], `📋 Reabastecer (${NOMBRE[S.who]})`, `${nombre}${data.tallas ? '\nTallas: ' + data.tallas : ''}${data.cant ? ' · ' + data.cant + ' pzs' : ''}${data.nota ? '\n' + data.nota : ''}`, 'clipboard', 'surtir');
+      closeSheet(); toast('Enviado al chat'); if (S.tab !== 'surtir') go('surtir'); else requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+      avisar(Object.keys(USERS), `📦 Resurtir (${NOMBRE[S.who]})`, `${nombre}${data.tallas ? '\nTallas: ' + data.tallas : ''}${data.cant ? ' · ' + data.cant + ' pzs' : ''}${data.nota ? '\n' + data.nota : ''}`, 'clipboard', 'surtir');
     };
   });
 }
@@ -727,7 +871,7 @@ async function cambiarSurtir(id, estado) {
   const o = S.surtir.find(x => x.id === id); if (!o) return;
   store.update('surtir', id, [['estado', estado], ['cambio', NOW], ['cambioPor', S.who]]).catch(err => toast('Error: ' + err.message));
   toast(estado === 'pedido' ? 'Marcado como pedido' : 'Cancelado');
-  if (estado === 'pedido') avisar([o.creadoPor, 'jero'], '🚚 Ya se pidió', `${o.nombre}${o.tallas ? ' · ' + o.tallas : ''}`, 'truck', 'surtir');
+  if (estado === 'pedido') avisar(Object.keys(USERS), '🚚 Ya se pidió', `${o.nombre}${o.tallas ? ' · ' + o.tallas : ''}`, 'truck', 'surtir');
 }
 function sheetLlego(id) {
   const o = S.surtir.find(x => x.id === id); if (!o) return;
@@ -761,7 +905,7 @@ function sheetLlego(id) {
       }
       store.batch(ops).catch(err => toast('Error: ' + err.message));
       closeSheet(); toast(total ? `Llegó · +${total} piezas al stock` : 'Marcado como llegado');
-      avisar([o.creadoPor, 'jero'], '✅ Ya llegó', `${o.nombre}${total ? ' · +' + total + ' pzs' : ''}`, 'white_check_mark', 'stock');
+      avisar(Object.keys(USERS), '✅ Ya llegó', `${o.nombre}${total ? ' · +' + total + ' pzs' : ''}`, 'white_check_mark', 'stock');
     };
   });
 }
