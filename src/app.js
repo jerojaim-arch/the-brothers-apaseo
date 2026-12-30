@@ -654,6 +654,24 @@ function openSheet(html, onReady) {
   requestAnimationFrame(() => s.classList.add('open'));
   onReady && onReady($('sheet-body'));
 }
+/* ---------- ver foto en grande: tocar cualquier foto de producto ---------- */
+function abrirZoom(src, cap = '') {
+  const z = $('zoom'); z.querySelector('img').src = src; z.querySelector('.zcap').textContent = cap; z.hidden = false;
+}
+function cerrarZoom() { const z = $('zoom'); z.hidden = true; z.querySelector('img').src = ''; }
+$('zoom').addEventListener('click', cerrarZoom);
+// Se revisa antes que los demás toques: tocar la foto la amplía; tocar el resto de la fila sigue funcionando igual.
+document.addEventListener('click', e => {
+  const img = e.target.closest('img.th, .vitem img, .bigwrap img.big, .citem img, .picked img, .plist img, .compbig, .comp img');
+  if (!img || img.closest('#zoom') || img.classList.contains('bgblur') || img.closest('.card .ph')) return;
+  if (img.closest('.comp') && !img.closest('.comp').querySelector('img')) return;
+  e.preventDefault(); e.stopPropagation();
+  const row = img.closest('li, .vitem, .citem-row, .picked');
+  const el = row && (row.querySelector('b') || (row.querySelector('.t') || {}).firstChild);
+  const nombre = (el ? el.textContent : ($('sheet-body').querySelector('h2') || {}).textContent) || '';
+  abrirZoom(img.src, nombre.trim().split('\n')[0]);
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('zoom').hidden) cerrarZoom(); });
 function closeSheet() {
   const s = $('sheet'); s.classList.remove('open'); document.body.classList.remove('lock');
   setTimeout(() => { s.hidden = true; $('sheet-body').innerHTML = ''; }, 200);
