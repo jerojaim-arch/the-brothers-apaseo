@@ -223,6 +223,10 @@ nav.bottom button[hidden]{display:none}
 #zoom .zx{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font-size:28px;cursor:pointer}
 @keyframes zin{from{opacity:0}to{opacity:1}}
 img.th,.vitem img,.bigwrap img.big,.plist img,.citem img,.picked img,.comp img{cursor:zoom-in}
+.pcode{float:right;margin:1px 0 4px 8px;padding:1px 6px;border-radius:6px;font:600 12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;color:var(--mute);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);cursor:copy;user-select:all;-webkit-user-select:all}
+.pcode:active{background:rgba(255,255,255,.18);color:var(--ink)}
+.vt{flex:1;min-width:0}
+.pr .pcode{float:none;display:block;margin:4px 0 0 auto;width:max-content}
 .list{display:flex;flex-direction:column;gap:12px}
 .item{border-radius:18px;padding:14px}
 .ihead{display:flex;flex-direction:column;margin-bottom:6px}
@@ -340,6 +344,6 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 <div id="sheet" hidden role="dialog" aria-modal="true"><div id="sheet-body"></div></div>
 <div id="zoom" hidden role="dialog" aria-modal="true" aria-label="Foto en grande"><button class="zx" aria-label="Cerrar foto">×</button><img alt=""><p class="zcap"></p></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261230152008"></script>
+<script type="module" src="app.js?v=20261230152323"></script>
 </body>
 </html>

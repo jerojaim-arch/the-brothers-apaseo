@@ -324,7 +324,7 @@ function viewHoy() {
   <div class="list">${vs.map(cardVenta).join('')}</div>` : '<p class="empty">Sin ventas.</p>'}`;
 }
 function cardVenta(v) {
-  const row = (it, conPrecio) => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', conPrecio ? `${it.cant} × ${money(it.precio)}` : ''].filter(Boolean).join(' · ')}</small></div></div>`;
+  const row = (it, conPrecio) => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div class="vt">${codeTag(S.productos.get(it.pid))}<b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', conPrecio ? `${it.cant} × ${money(it.precio)}` : ''].filter(Boolean).join(' · ')}</small></div></div>`;
   const seen = new Set();
   const items = (v.items || []).map(it => {
     if (!it.grp) return row(it, !v.tipo);
@@ -358,9 +358,20 @@ function thumb(p, cls = 'th') {
 function thumbRaw(p, cls) {
   return p && p.img ? `<img class="${cls}" src="${esc(p.img)}" alt="" loading="lazy">` : `<span class="${cls} noimg" aria-hidden="true">👟</span>`;
 }
+/* código corto de cada producto: sale del id, así nunca cambia aunque se edite el producto */
+const COD_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const _cods = new Map();
+function codigo(p) {
+  if (!p || !p.id) return '';
+  if (_cods.has(p.id)) return _cods.get(p.id);
+  let h = 2166136261; for (const c of String(p.id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  h >>>= 0; let r = ''; for (let i = 0; i < 5; i++) { r += COD_CH[h % 32]; h = Math.floor(h / 32); }
+  _cods.set(p.id, r); return r;
+}
+const codeTag = p => { const c = codigo(p); return c ? `<span class="pcode" role="button" tabindex="0" data-code="${c}" aria-label="Copiar código ${c}">${c}</span>` : ''; };
 function matches(p, q) {
   if (!q) return true;
-  const h = norm([p.nombre, p.marca, p.color, p.cat, p.corte].join(' '));
+  const h = norm([p.nombre, p.marca, p.color, p.cat, p.corte, codigo(p)].join(' '));
   return norm(q).split(/\s+/).every(w => h.includes(w));
 }
 function viewStock() {
@@ -404,7 +415,7 @@ function cardProd(p) {
       ${p.corte ? `<span class="ctag">${esc(p.corte)}</span>` : ''}${p.tachado ? XMARK : ''}${agot ? '<span class="agotband">Agotado</span>' : `<span class="badge${p.tachado ? ' red' : ''}">${p.tachado ? 'Tachado' : tot + (tot === 1 ? ' pz' : ' pzs')}</span>`}</div>
     <div class="body"><span class="name">${esc(p.nombre)}</span>
       <span class="mute sm">${esc([p.cat, p.corte, p.cat === 'Tenis' ? marcaTenis(p) : p.marca, p.color].filter(Boolean).join(' · '))}</span>
-      <span class="price">${p.precio ? money(p.precio) : 'Sin precio'}</span>
+      <span class="price">${p.precio ? money(p.precio) : 'Sin precio'}${codeTag(p)}</span>
       ${pills ? `<div class="tpills">${pills}</div>` : ''}</div>
   </button>`;
 }
@@ -438,7 +449,7 @@ function cardPedido(o) {
   if (o.estado === 'cancelado' || o.estado === 'entregado') acts.push(`<button class="btn ghost sm" data-act="ped" data-id="${esc(o.id)}" data-e="pendiente">Regresar a pendiente</button>`);
   if (can.borrar()) acts.push(`<button class="btn danger sm" data-act="delped" data-id="${esc(o.id)}">Borrar</button>`);
   return `<article class="glass item">
-    ${(o.items && o.items.length ? o.items : [o]).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid), 'th lg')}<div><b>${esc(it.nombre)}</b>
+    ${(o.items && o.items.length ? o.items : [o]).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid), 'th lg')}<div class="vt">${codeTag(S.productos.get(it.pid))}<b>${esc(it.nombre)}</b>
       <small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.cant || 1} pz${(it.cant || 1) > 1 ? 's' : ''}</small></div></div>`).join('')}
     <dl class="kv">
       ${o.cliente || tel ? `<dt>Cliente</dt><dd>${o.cliente ? esc(o.cliente) + (tel ? ' · ' : '') : ''}${tel ? `<a href="https://wa.me/52${tel.slice(-10)}" target="_blank" rel="noopener">${esc(fmtTel(o.tel))}</a>` : ''}</dd>` : ''}
@@ -519,7 +530,7 @@ function bubbleReq(o) {
   return `<div class="msg ${me ? 'me' : 'them'} req${cerrado ? ' done' : ''}">
     <span class="who">${me ? 'Pediste resurtir' : esc(NOMBRE[o.creadoPor] || '') + ' pidió resurtir'}</span>
     <div class="bub">
-      <div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(o.nombre)}</b>
+      <div class="vitem">${thumb(p, 'th lg')}<div class="vt">${codeTag(p)}<b>${esc(o.nombre)}</b>
         <small>${[o.tallas ? 'Tallas: ' + esc(o.tallas) : '', o.cant ? o.cant + ' pzs' : ''].filter(Boolean).join(' · ')}</small></div></div>
       ${o.nota ? `<p class="note">${esc(o.nota)}</p>` : ''}
       <span class="spill s-${o.estado}">${SUR_TXT[o.estado] || o.estado}${o.cambio ? ` · ${esc(NOMBRE[o.cambioPor] || '')} ${esc(horaTxt(o.cambio))}` : ''}</span>
@@ -662,7 +673,8 @@ function cerrarZoom() { const z = $('zoom'); z.hidden = true; z.querySelector('i
 $('zoom').addEventListener('click', cerrarZoom);
 // Se revisa antes que los demás toques: tocar la foto la amplía; tocar el resto de la fila sigue funcionando igual.
 document.addEventListener('click', e => {
-  const img = e.target.closest('img.th, .vitem img, .bigwrap img.big, .citem img, .picked img, .plist img, .compbig, .comp img');
+  let img = e.target.closest('img.th, .vitem img, .bigwrap img.big, .citem img, .picked img, .plist img, .compbig, .comp img');
+  if (!img) { const w = e.target.closest('.thx, .bigwrap'); img = w && w.querySelector('img:not(.bgblur)'); }
   if (!img || img.closest('#zoom') || img.classList.contains('bgblur') || img.closest('.card .ph')) return;
   if (img.closest('.comp') && !img.closest('.comp').querySelector('img')) return;
   e.preventDefault(); e.stopPropagation();
@@ -672,6 +684,17 @@ document.addEventListener('click', e => {
   abrirZoom(img.src, nombre.trim().split('\n')[0]);
 }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('zoom').hidden) cerrarZoom(); });
+async function copiarTexto(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {}
+  const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} ta.remove(); return ok;
+}
+const copiarCodigo = async el => { const c = el.dataset.code; toast(await copiarTexto(c) ? 'Código ' + c + ' copiado' : c); };
+document.addEventListener('click', e => {
+  const el = e.target.closest('.pcode'); if (!el) return;
+  e.preventDefault(); e.stopPropagation(); copiarCodigo(el);
+}, true);
+document.addEventListener('keydown', e => { const el = e.target.closest && e.target.closest('.pcode'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); copiarCodigo(el); } }, true);
 function closeSheet() {
   const s = $('sheet'); s.classList.remove('open'); document.body.classList.remove('lock');
   setTimeout(() => { s.hidden = true; $('sheet-body').innerHTML = ''; }, 200);
@@ -716,14 +739,14 @@ function bindPicker(root, onPick, allowOther) {
       psub.innerHTML = ['', ...opts].map(c => `<button type="button" class="chip${sub === c ? ' on' : ''}" data-fs="${esc(c)}">${esc(c || (cat === 'Pantalones' ? 'Todos los cortes' : 'Todas las marcas'))}</button>`).join('');
     }
     const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && (!sub || (cat === 'Pantalones' ? p.corte === sub : marcaTenis(p) === sub)) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 60);
-    ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}</span></li>`).join('') || (cat && !q ? `<li class="mute">No hay ${esc((PLURAL[cat] || PLURAL.Otros)[1])} en el catálogo.</li>` : '<li class="mute">No encontré ese modelo.</li>');
+    ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}${codeTag(p)}</span></li>`).join('') || (cat && !q ? `<li class="mute">No hay ${esc((PLURAL[cat] || PLURAL.Otros)[1])} en el catálogo.</li>` : '<li class="mute">No encontré ese modelo.</li>');
   };
   const choose = (p, otro) => {
     inp.hidden = true; ul.hidden = true; if (pcs) pcs.hidden = true; if (psub) psub.hidden = true; const ob = root.querySelector('.other'); if (ob) ob.hidden = true;
     picked.hidden = false;
     picked.innerHTML = otro
       ? `<input class="inp" name="otro" placeholder="Modelo" required><button type="button" class="linkbtn chg">Cambiar</button>`
-      : `<div class="vitem">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b><small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))}${p.precio ? ' · ' + money(p.precio) : ''}</small></div></div><button type="button" class="linkbtn chg">Cambiar</button>`;
+      : `<div class="vitem">${thumb(p, 'th lg')}<div class="vt">${codeTag(p)}<b>${esc(p.nombre)}</b><small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))}${p.precio ? ' · ' + money(p.precio) : ''}</small></div></div><button type="button" class="linkbtn chg">Cambiar</button>`;
     picked.querySelector('.chg').onclick = () => { inp.hidden = false; ul.hidden = false; if (pcs) pcs.hidden = false; picked.hidden = true; if (ob) ob.hidden = false; inp.value = ''; draw(); inp.focus(); onPick(null); };
     if (otro) picked.querySelector('input').focus();
     onPick(otro ? 'otro' : p);
@@ -763,7 +786,7 @@ function sheetProducto(id) {
     ${p.img ? `<div class="bigwrap${p.tachado ? ' tach' : !stockTotal(p) ? ' agot' : ''}"><img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true"><img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">${p.tachado ? XMARK : !stockTotal(p) ? '<span class="agotband">Agotado</span>' : ''}</div>` : ''}
     <h2 class="t2">${esc(p.nombre)}</h2>
     ${p.tachado ? `<p class="tachnote">✕ Tachado${p.tachadoPor ? ' · ' + esc(NOMBRE[p.tachadoPor] || p.tachadoPor) : ''}</p>` : ''}
-    <p class="mute">${esc([p.cat, p.corte ? 'Corte ' + p.corte : '', p.marca, p.color].filter(Boolean).join(' · '))}</p>
+    <p class="mute">${codeTag(p)}${esc([p.cat, p.corte ? 'Corte ' + p.corte : '', p.marca, p.color].filter(Boolean).join(' · '))}</p>
     <p class="price lg">${p.precio ? money(p.precio) : 'Sin precio'}${p.minimo && S.rol !== 'jefe' ? ` <small class="mute">mínimo ${money(p.minimo)}</small>` : ''}</p>
     ${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
     <h3>Stock · ${stockTotal(p)} pzs</h3>
@@ -833,7 +856,7 @@ function sheetResurtir(id) {
   const abiertos = S.surtir.filter(o => o.pid === p.id && (o.estado === 'pendiente' || o.estado === 'pedido'));
   openSheet(`
     <button class="x" data-act="close" aria-label="Cerrar">×</button>
-    <div class="vitem" style="margin-top:34px">${thumb(p, 'th lg')}<div><b>${esc(p.nombre)}</b></div></div>
+    <div class="vitem" style="margin-top:34px">${thumb(p, 'th lg')}<div class="vt">${codeTag(p)}<b>${esc(p.nombre)}</b></div></div>
     <h2 class="t2">Resurtir</h2>
     <div id="rrows" class="steps-list"></div>
     <div class="chips wrap" id="rquick"></div>
@@ -1004,7 +1027,7 @@ const diasDesde = v => { const d = store.toDate(v); return d ? Math.floor((Date.
 function cardApartado(a) {
   const saldo = Math.max(0, (a.total || 0) - (a.pagado || 0)), dd = diasDesde(a.fecha);
   const tel = String(a.tel || '').replace(/\D/g, '');
-  const items = (a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant > 1 ? it.cant + ' pzs' : ''].filter(Boolean).join(' · ')}</small></div></div>`).join('');
+  const items = (a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div class="vt">${codeTag(S.productos.get(it.pid))}<b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant > 1 ? it.cant + ' pzs' : ''].filter(Boolean).join(' · ')}</small></div></div>`).join('');
   return `<article class="glass item apartado ${a.estado}">
     <div class="ihead"><b>${esc(apTitulo(a))}</b><span class="mute">${a.estado === 'abierto' ? (dd === 0 ? 'Hoy' : dd === 1 ? 'Hace 1 día' : `Hace ${dd} días`) : a.estado === 'entregado' ? 'Entregado' : 'Cancelado'}</span></div>
     ${items}
@@ -1031,7 +1054,7 @@ function sheetCobrarApartado(id) {
   const saldo = Math.max(0, (a.total || 0) - (a.pagado || 0));
   openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
     <h2 class="t2">${esc(apTitulo(a))}</h2>
-    ${(a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) : ''}</small></div></div>`).join('')}
+    ${(a.items || []).map(it => `<div class="vitem">${thumb(S.productos.get(it.pid))}<div class="vt">${codeTag(S.productos.get(it.pid))}<b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) : ''}</small></div></div>`).join('')}
     <div class="apnums"><div><small>Total</small><b>${money(a.total)}</b></div><div><small>Dejó</small><b>${money(a.pagado)}</b></div><div class="debe"><small>Debe</small><b>${money(saldo)}</b></div></div>
     <div class="form">
       <label>Paga hoy<input class="inp big" id="apm" inputmode="numeric" value="${saldo}"></label>
@@ -1137,7 +1160,7 @@ function sheetVenta(pid, comoApartado = false) {
     const drawCart = () => {
       const seen = new Set();
       body.querySelector('#cart').innerHTML = cart.map((it, i) => {
-        const line = `<div class="citem-row">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.grp ? '' : it.cant + ' × '}${money(it.precio)}</small></div>${it.grp ? '' : `<button class="x sm" data-rmc="${i}" aria-label="Quitar">×</button>`}</div>`;
+        const line = `<div class="citem-row">${thumb(S.productos.get(it.pid))}<div class="vt">${codeTag(S.productos.get(it.pid))}<b>${esc(it.nombre)}</b><small>${it.talla ? 'Talla ' + esc(it.talla) + ' · ' : ''}${it.grp ? '' : it.cant + ' × '}${money(it.precio)}</small></div>${it.grp ? '' : `<button class="x sm" data-rmc="${i}" aria-label="Quitar">×</button>`}</div>`;
         if (!it.grp) return `<div class="glass citem">${line}</div>`;
         if (seen.has(it.grp)) return '';
         seen.add(it.grp);
@@ -1321,7 +1344,7 @@ function sheetPedido(pid) {
     const pt = body.querySelector('#pt'), addb = body.querySelector('#paddbtn'), cantI = body.querySelector('#pcant'), msg = body.querySelector('#pmsg');
     const drawT = () => { pt.innerHTML = (p || otro) ? tallaChips(p, talla, false) : ''; const b = pt.querySelector('.tsel'); if (b) bindTallas(b, t => talla = t); addb.hidden = !(p || otro); };
     const drawItems = () => {
-      body.querySelector('#pitems').innerHTML = items.map((it, i) => `<div class="glass citem"><div class="citem-row">${thumb(S.productos.get(it.pid))}<div><b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant + ' pz' + (it.cant > 1 ? 's' : '')].filter(Boolean).join(' · ')}</small></div><button type="button" class="x sm" data-rmi="${i}" aria-label="Quitar">×</button></div></div>`).join('');
+      body.querySelector('#pitems').innerHTML = items.map((it, i) => `<div class="glass citem"><div class="citem-row">${thumb(S.productos.get(it.pid))}<div class="vt">${codeTag(S.productos.get(it.pid))}<b>${esc(it.nombre)}</b><small>${[it.talla ? 'Talla ' + esc(it.talla) : '', it.cant + ' pz' + (it.cant > 1 ? 's' : '')].filter(Boolean).join(' · ')}</small></div><button type="button" class="x sm" data-rmi="${i}" aria-label="Quitar">×</button></div></div>`).join('');
       body.querySelector('#pmas').hidden = !items.length;
     };
     const api = bindPicker(body.querySelector('.picker'), x => { otro = x === 'otro'; p = otro ? null : x; talla = ''; drawT(); }, true);
