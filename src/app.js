@@ -333,9 +333,10 @@ function cardVenta(v) {
     const g = v.items.filter(x => x.grp === it.grp);
     return `<div class="vpromo"><div class="ptag"><b>🏷 ${esc(it.promo)}</b><b>${money(g.reduce((a, x) => a + x.precio * x.cant, 0))}</b></div>${g.map(x => row(x, false)).join('')}</div>`;
   }).join('');
-  return `<article class="glass item">
+  const ap = v.tipo && v.apartado ? ` data-act="verap" data-id="${esc(v.apartado)}"` : '';
+  return `<article class="glass item${ap ? ' toca' : ''}"${ap}>
     <div class="ihead"><b class="amt">${money(v.total)}</b><span class="mute">${esc(horaTxt(v.fecha))} · ${esc(NOMBRE[v.vendedor] || v.vendedor)} · ${esc(v.pago || '')}</span></div>
-    ${v.tipo ? `<p class="aptag">${{ anticipo: '🔖 Anticipo de apartado', abono: '💵 Abono de apartado', liquidacion: '✅ Apartado liquidado' }[v.tipo] || ''}${v.cliente || v.tel ? ' · ' + esc(v.cliente || fmtTel(v.tel)) : ''}</p>` : ''}
+    ${v.tipo ? `<${ap ? `button type="button"${ap}` : 'p'} class="aptag">${{ anticipo: '🔖 Anticipo de apartado', abono: '💵 Abono de apartado', liquidacion: '✅ Apartado liquidado' }[v.tipo] || ''}${v.cliente || v.tel ? ' · ' + esc(v.cliente || fmtTel(v.tel)) : ''}${ap ? ' <span aria-hidden="true">›</span></button>' : '</p>'}` : ''}
     ${items}
     ${v.nota ? `<p class="note">${esc(v.nota)}</p>` : ''}
     ${v.comprobante ? `<button class="btn ghost sm compbtn" data-act="vercomp" data-id="${esc(v.id)}">🧾 Ver comprobante</button>` : ''}
@@ -634,6 +635,7 @@ document.addEventListener('click', async e => {
   else if (a === 'vista') cambiarVista(b.dataset.v);
   else if (a === 'apartadonew') sheetVenta(null, true);
   else if (a === 'vercomp') { const v = S.ventas.find(x => x.id === id); if (v && v.comprobante) sheetComprobante(v); }
+  else if (a === 'verap') sheetApartado(id);
   else if (a === 'apcobrar') sheetCobrarApartado(id);
   else if (a === 'apcancel') cancelarApartado(id);
   else if (a === 'limpiar') limpiar(b.dataset.q);
@@ -1042,6 +1044,11 @@ function cardApartado(a) {
   </article>`;
 }
 function diaCorto(d) { try { const [y, m, x] = String(d).split('-').map(Number); return new Date(y, m - 1, x).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }); } catch { return d; } }
+// Desde Hoy: tocar un anticipo, abono o liquidación abre su apartado completo.
+function sheetApartado(id) {
+  const a = S.apartados.find(x => x.id === id); if (!a) return toast('Ese apartado ya no existe');
+  openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button><h2 class="t2">Apartado</h2>${cardApartado(a)}`);
+}
 function sheetElegirApartado() {
   const ab = S.apartados.filter(a => a.estado === 'abierto');
   openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
@@ -1093,6 +1100,7 @@ function cancelarApartado(id) {
   for (const it of a.items || []) if (it.talla && S.productos.get(it.pid) && it.talla in (S.productos.get(it.pid).stock || {})) (byP[it.pid] ||= []).push([['stock', it.talla], INC(it.cant)]);
   for (const pid in byP) ops.push({ op: 'update', path: 'productos', id: pid, fields: [...byP[pid], ['actualizado', NOW]] });
   store.batch(ops).catch(err => toast('Error: ' + err.message));
+  if (!$('sheet').hidden) closeSheet();
   toast('Apartado cancelado');
 }
 
