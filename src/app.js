@@ -105,7 +105,11 @@ function randTopic(u) {
 /* ============ login ============ */
 store.onUser(async u => {
   S.unsubs.forEach(f => f()); S.unsubs = []; if (S.ventasUnsub) { S.ventasUnsub(); S.ventasUnsub = null; }
-  if (!u) { S.user = null; showLogin(); return; }
+  // Al cambiar de usuario no debe quedar nada del anterior: ni ventanas abiertas ni datos.
+  closeSheet();
+  Object.assign(S, { productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], apartados: [], promos: [], ntfy: null, avisosUrl: '', draft: '', soloAbiertos: false,
+    q: '', cat: 'Todo', corte: '', marca: '', talla: '', ready: { productos: false, pedidos: false, surtir: false, chat: false } });
+  if (!u) { S.user = null; S.vista = null; try { sessionStorage.removeItem('tb-vista'); } catch { /* nada */ } showLogin(); return; }
   const who = (u.email || '').split('@')[0];
   if (!USERS[who]) { await store.logout(); showLogin('Este usuario no tiene acceso a la app.'); return; }
   S.user = u; S.who = who; S.realRol = USERS[who];
@@ -805,7 +809,7 @@ function sheetPromo() {
 function sheetResurtir(id) {
   const p = S.productos.get(id); if (!p) return;
   let tl = tallasDe(p);
-  if (!tl.length) tl = p.cat === 'Gorras' ? ['Ajustable'] : [];
+  if (!tl.length) tl = PRESET_DE_CAT[p.cat] ? presetDe(PRESET_DE_CAT[p.cat]) : [];
   const add = Object.fromEntries(tl.map(t => [t, 0]));
   const orden = [...tl]; // el orden de las tallas (las llaves tipo "20" se ordenarían antes que "20.5")
   const abiertos = S.surtir.filter(o => o.pid === p.id && (o.estado === 'pendiente' || o.estado === 'pedido'));
@@ -882,7 +886,7 @@ function sheetEditar(id) {
   let img = p.img || '', corte = p.corte || '';
   const rows = tallasDe(p).map(t => [t, Number((p.stock || {})[t]) || 0]);
   // Producto nuevo: ya trae las tallas de su categoría; si cambias el tipo y no has tocado nada, cambian solas.
-  let auto = !id;
+  let auto = !id || !rows.length;
   const llenar = cat => { rows.length = 0; const k = PRESET_DE_CAT[cat]; if (k) for (const t of presetDe(k)) rows.push([t, 0]); };
   if (auto) llenar(p.cat);
   openSheet(`
@@ -1408,7 +1412,7 @@ function sheetLlego(id) {
         ops.push({ op: 'update', path: 'productos', id: p.id, fields: f });
       }
       store.batch(ops).catch(err => toast('Error: ' + err.message));
-      closeSheet(); toast(total ? `Llegó · +${total} piezas al stock` : 'Marcado como llegado');
+      closeSheet(); toast(total ? `Llegó · +${total} ${total === 1 ? "pieza" : "piezas"} al stock` : 'Marcado como llegado');
       avisar(Object.keys(USERS), '✅ Ya llegó', `${o.nombre}${total ? ' · +' + total + ' pzs' : ''}`, 'white_check_mark', 'stock');
     };
   });

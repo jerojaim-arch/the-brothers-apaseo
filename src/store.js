@@ -75,6 +75,30 @@ function firebaseStore() {
 }
 
 /* ---------- Memoria (pruebas) ---------- */
+// Copia de firestore.rules para el modo de prueba: así las pruebas fallan igual que en Firebase.
+function reglasMock(email, path, before, after) {
+  const quien = (email || '').split('@')[0];
+  const admin = quien === 'jero', vend = quien === 'kilan', jefe = quien === 'daniel', equipo = admin || vend || jefe;
+  const cambia = campos => { const ks = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]); return [...ks].filter(k => JSON.stringify((before || {})[k]) !== JSON.stringify((after || {})[k])).every(k => campos.includes(k)); };
+  const op = !after ? 'delete' : before ? 'update' : 'create';
+  const R = {
+    productos: { create: admin, delete: admin, update: admin || (equipo && cambia(['stock', 'tallas', 'actualizado', 'tachado', 'tachadoPor'])) },
+    ventas: { create: (admin || vend) && after?.vendedor === quien, update: admin, delete: admin },
+    pedidos: { create: (admin || vend) && after?.creadoPor === quien, update: admin || (equipo && cambia(['estado', 'cambio', 'cambioPor'])), delete: admin },
+    surtir: { create: (admin || vend) && after?.creadoPor === quien, update: admin || (equipo && cambia(['estado', 'cambio', 'cambioPor'])), delete: admin },
+    apartados: { create: (admin || vend) && after?.creadoPor === quien, update: admin || (vend && cambia(['pagos', 'pagado', 'estado', 'cambio', 'cambioPor'])), delete: admin },
+    chat: { create: equipo && after?.de === quien && typeof after?.texto === 'string' && after.texto.length <= 1200, update: false, delete: admin || (equipo && before?.de === quien) },
+    config: { create: admin, update: admin, delete: admin }
+  };
+  if (!(R[path] && R[path][op])) { const e = new Error(`Missing or insufficient permissions (${op} ${path} como ${quien})`); e.code = 'permission-denied'; throw e; }
+}
+// Lo que Firebase no acepta: valores undefined, la hora del servidor dentro de listas, documentos de más de 1 MB.
+function validarDoc(d, ruta = '', enLista = false) {
+  if (d === undefined) throw new Error(`Unsupported field value: undefined (${ruta})`);
+  if (d === NOW && enLista) throw new Error(`serverTimestamp() no se permite dentro de listas (${ruta})`);
+  if (Array.isArray(d)) d.forEach((x, i) => validarDoc(x, `${ruta}[${i}]`, true));
+  else if (d && typeof d === 'object' && !('__inc' in d) && d !== NOW) for (const k in d) validarDoc(d[k], ruta ? `${ruta}.${k}` : k, enLista);
+}
 function mockStore() {
   const data = {}; const subs = [];
   let user = null; const userCbs = [];
@@ -114,15 +138,28 @@ function mockStore() {
     watch(p, cb, w) { const s = { p, cb, w }; subs.push(s); run(s); return () => subs.splice(subs.indexOf(s), 1); },
     async get(p, id) { const d = col(p)[id]; return d ? { id, ...d } : null; },
     async all(p) { return Object.entries(col(p)).map(([id, d]) => ({ id, ...d })); },
-    async set(p, id, d, merge) { col(p)[id] = merge ? { ...(col(p)[id] || {}), ...mat(d) } : mat(d); emit(p); },
-    async update(p, id, fields) { const o = col(p)[id]; if (!o) throw new Error('no existe'); for (const [k, v] of fields) apply(o, k, v); emit(p); },
-    async del(p, id) { delete col(p)[id]; emit(p); },
+    async set(p, id, d, merge) { await this.batch([{ op: 'set', path: p, id, data: d, merge }]); },
+    async update(p, id, fields) { await this.batch([{ op: 'update', path: p, id, fields }]); },
+    async del(p, id) { await this.batch([{ op: 'delete', path: p, id }]); },
     async batch(ops) {
+      if (ops.length > 500) throw new Error('Un lote no puede pasar de 500 operaciones');
+      // Primero se revisa todo (como Firebase: o se guarda todo o nada)
+      const nuevo = {};
       for (const o of ops) {
-        if (o.op === 'set') col(o.path)[o.id] = o.merge ? { ...(col(o.path)[o.id] || {}), ...mat(o.data) } : mat(o.data);
-        else if (o.op === 'update') { const d = col(o.path)[o.id]; for (const [k, v] of o.fields) apply(d, k, v); }
-        else delete col(o.path)[o.id];
+        const key = o.path + '/' + o.id;
+        const before = key in nuevo ? nuevo[key] : (col(o.path)[o.id] ? JSON.parse(JSON.stringify(col(o.path)[o.id])) : null);
+        let after;
+        if (o.op === 'set') { validarDoc(o.data); after = o.merge ? { ...(before || {}), ...mat(o.data) } : mat(o.data); }
+        else if (o.op === 'update') {
+          if (!before) throw new Error(`No document to update: ${key}`);
+          for (const [, v] of o.fields) validarDoc(v);
+          after = JSON.parse(JSON.stringify(before)); for (const [k, v] of o.fields) apply(after, k, v);
+        } else after = null;
+        if (after && JSON.stringify(after).length > 1040000) throw new Error(`Documento de más de 1 MB: ${key}`);
+        reglasMock(user && user.email, o.path, before, after && JSON.parse(JSON.stringify(after)));
+        nuevo[key] = after;
       }
+      for (const key in nuevo) { const [p, id] = key.split('/'); if (nuevo[key]) col(p)[id] = nuevo[key]; else delete col(p)[id]; }
       [...new Set(ops.map(o => o.path))].forEach(emit);
     },
     toDate
@@ -130,3 +167,4 @@ function mockStore() {
 }
 
 export const store = new URLSearchParams(location.search).has('mock') ? mockStore() : firebaseStore();
+if (store.kind === 'mock') window.__mock = store; // solo en modo de prueba, para revisar los datos en las pruebas
