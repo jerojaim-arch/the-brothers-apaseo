@@ -1,5 +1,5 @@
 // Guarda la app en el teléfono para que abra sin internet.
-const V = 'tb-20261231144414';
+const V = 'tb-20261231144917';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'fonts/fonts.css',
   'fonts/alfa-slab-one-latin-400-normal.woff2', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
   'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2', 'fonts/inter-latin-800-normal.woff2',

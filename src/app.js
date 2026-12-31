@@ -150,7 +150,7 @@ store.onUser(async u => {
   // Al cambiar de usuario no debe quedar nada del anterior: ni ventanas abiertas ni datos.
   closeSheet();
   Object.assign(S, { productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], apartados: [], promos: [], ntfy: null, avisosUrl: '', draft: '', soloAbiertos: false,
-    q: '', cat: 'Todo', corte: '', marca: '', talla: '', ready: { productos: false, pedidos: false, surtir: false, chat: false } });
+    q: '', soloAgot: false, cat: 'Todo', corte: '', marca: '', talla: '', ready: { productos: false, pedidos: false, surtir: false, chat: false } });
   if (!u) { S.user = null; S.vista = null; try { sessionStorage.removeItem('tb-vista'); } catch { /* nada */ } showLogin(); return; }
   const who = (u.email || '').split('@')[0];
   if (!USERS[who]) { await store.logout(); showLogin('Este usuario no tiene acceso a la app.'); return; }
@@ -417,6 +417,8 @@ function matches(p, q) {
   const h = norm([p.nombre, p.marca, p.color, p.cat, p.corte, codigo(p)].join(' '));
   return norm(q).split(/\s+/).every(w => h.includes(w));
 }
+// Lo mismo que se ve en la tarjeta: sin piezas (Agotado) o tachado.
+const esAgotado = p => !!p.tachado || stockTotal(p) === 0;
 function viewStock() {
   const all = [...S.productos.values()];
   const verCortes = S.cat === 'Pantalones';
@@ -424,30 +426,31 @@ function viewStock() {
   if (!cortes.includes(S.corte)) S.corte = '';
   const marcas = S.cat === 'Tenis' ? [...new Set(all.filter(p => p.cat === 'Tenis').map(marcaTenis).filter(Boolean))].sort((a, b) => (MARCAS_TENIS.indexOf(a) + 1 || 99) - (MARCAS_TENIS.indexOf(b) + 1 || 99) || a.localeCompare(b)) : [];
   if (!marcas.includes(S.marca)) S.marca = '';
-  const base = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && (!S.marca || marcaTenis(p) === S.marca) && matches(p, S.q));
+  const base = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && (!S.marca || marcaTenis(p) === S.marca) && (!S.soloAgot || esAgotado(p)) && matches(p, S.q));
   // Tallas con piezas entre lo que se está viendo
   const tallas = ordenTallas([...new Set(base.flatMap(p => tallasDe(p).filter(t => Number((p.stock || {})[t]) > 0)))]);
   if (!tallas.includes(S.talla)) S.talla = '';
   const list = base.filter(p => !S.talla || Number((p.stock || {})[S.talla]) > 0)
     .sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
   const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
-  const agot = all.filter(p => p.tachado || (tallasDe(p).length && stockTotal(p) === 0)).length;
+  const agot = all.filter(esAgotado).length;
   return `
 
   ${S.rol === 'jefe' ? '' : `<div class="stats">
     <div class="stat glass"><small>Modelos</small><strong>${all.length}</strong></div>
     <div class="stat glass"><small>Piezas</small><strong>${piezas}</strong></div>
-    <div class="stat glass"><small>Agotados</small><strong>${agot}</strong></div>
+    <button type="button" class="stat glass toca${S.soloAgot ? ' on' : ''}" data-act="agotados" aria-pressed="${!!S.soloAgot}"><small>Agotados ›</small><strong>${agot}</strong></button>
   </div>`}
+  ${S.soloAgot ? '<div class="solo"><b>Solo agotados</b><button type="button" class="chip sm" data-act="agotados">Ver todos</button></div>' : ''}
   <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
-  <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => all.some(p => p.cat === c))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
+  <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => c === S.cat || all.some(p => p.cat === c && (!S.soloAgot || esAgotado(p))))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
   ${marcas.length > 1 ? `<div class="chips scroll cortes sub" role="group" aria-label="Marca">${['', ...marcas].map(c => `<button class="chip${c === S.marca ? ' on' : ''}" data-act="marca" data-c="${esc(c)}">${esc(c || 'Todas las marcas')}</button>`).join('')}</div>` : ''}
   ${cortes.length ? `<div class="chips scroll cortes sub" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
   ${tallas.length > 1 ? `<div class="chips scroll sub tallas" role="group" aria-label="Talla">${['', ...tallas].map(t => `<button class="chip${t === S.talla ? ' on' : ''}" data-act="talla" data-c="${esc(t)}">${esc(t || 'Todas las tallas')}</button>`).join('')}</div>` : ''}
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
-  ${S.ready.productos && all.length && !list.length ? '<p class="empty">Nada con esa búsqueda.</p>' : ''}`;
+  ${S.ready.productos && all.length && !list.length ? `<p class="empty">${S.soloAgot && !S.q ? 'No hay agotados.' : 'Nada con esa búsqueda.'}</p>` : ''}`;
 }
 function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
@@ -661,6 +664,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; S.marca = ''; S.talla = ''; render(); }
+  else if (a === 'agotados') { S.soloAgot = !S.soloAgot; Object.assign(S, { cat: 'Todo', corte: '', marca: '', talla: '', q: '' }); render(); }
   else if (a === 'marca') { S.marca = b.dataset.c; render(); }
   else if (a === 'talla') { S.talla = b.dataset.c; render(); }
   else if (a === 'corte') { S.corte = b.dataset.c; render(); }
