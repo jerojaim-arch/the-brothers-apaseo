@@ -272,20 +272,24 @@ select.inp{appearance:none;-webkit-appearance:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 fieldset{border:1px solid var(--line);border-radius:16px;padding:10px 12px}
 legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
-.trow{display:flex;gap:8px;align-items:center;margin:6px 0}
-.trow .tl-in{flex:1;min-width:0;font-weight:800;text-align:center}
-.tleu{position:relative;flex:1;min-width:0}
-.tleu .tl-in{width:100%;padding-right:38px}
-.tlu{position:absolute;right:12px;top:0;height:48px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--mute);pointer-events:none}
-.tleu small{display:block;min-height:1.4em;margin-top:2px;text-align:center;font-size:14px;font-weight:600;color:#ffd0b8}
+.trow{display:flex;gap:8px;align-items:stretch;margin:8px 0}
+.trow .inp.tl-in{flex:1;min-width:0;min-height:52px;font-weight:800;text-align:center}
+.tleu{flex:1;min-width:0;min-height:60px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.06);cursor:text}
+.tleu:focus-within{border-color:var(--acc)}
+.tlc{display:flex;align-items:baseline;justify-content:center;gap:4px;max-width:100%}
+.tleu .tl-in{width:calc(var(--n,2)*1ch);max-width:100%;padding:0;border:0;outline:0;background:none;color:var(--ink);font:800 18px/1.25 Inter,sans-serif;text-align:center}
+@supports (field-sizing:content){.tleu .tl-in{field-sizing:content;width:auto;min-width:1ch}}
+.tleu .tl-in::placeholder{font-size:16px;font-weight:600}
+.tlu{font-size:14px;font-weight:700;color:var(--mute)}.tlu:empty{display:none}
+.tleu small{font-size:14px;line-height:1.25;font-weight:600;color:#ffd0b8}.tleu small:empty{display:none}
 .teud{margin:8px 0}.teud summary{min-height:44px;display:flex;align-items:center;color:var(--acc);font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}.teud[hidden]{display:none}
 .teu{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}
 .teu th,.teu td{width:50%;padding:9px 12px;text-align:center;border-bottom:1px solid var(--line)}
 .teu th{color:var(--mute);font-size:14px;font-weight:600}.teu td{font-weight:700}
-.qty{display:flex;align-items:center;gap:4px;flex:none}
-.qb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font:800 22px Inter,sans-serif;cursor:pointer}
+.qty{display:flex;align-items:stretch;gap:6px;flex:none}
+.qb{width:46px;min-height:48px;padding:0;display:grid;place-items:center;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font:800 22px Inter,sans-serif;cursor:pointer}
 .qb.plus{background:var(--ok);border-color:var(--ok);color:#03210f}
-.qty .num{width:58px;max-width:58px;text-align:center;font-weight:800;font-size:18px;padding:8px 4px;background-image:linear-gradient(var(--acc),var(--acc));background-size:60% 2px;background-position:50% 88%;background-repeat:no-repeat}
+.qty .num{width:54px;max-width:54px;text-align:center;font-weight:800;font-size:18px;padding:8px 4px;background-image:linear-gradient(var(--acc),var(--acc));background-size:60% 2px;background-position:50% 88%;background-repeat:no-repeat}
 
 .tfree{max-width:130px;min-height:40px;border-radius:999px;padding:6px 14px}
 .photo{border:1px dashed var(--line);border-radius:16px;min-height:150px;display:grid!important;place-items:center;overflow:hidden;cursor:pointer;color:var(--ink)!important}
@@ -354,6 +358,6 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 <div id="sheet" hidden role="dialog" aria-modal="true"><div id="sheet-body"></div></div>
 <div id="zoom" hidden role="dialog" aria-modal="true" aria-label="Foto en grande"><button class="zx" aria-label="Cerrar foto">×</button><img alt=""><p class="zcap"></p></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261231143610"></script>
+<script type="module" src="app.js?v=20261231144414"></script>
 </body>
 </html>

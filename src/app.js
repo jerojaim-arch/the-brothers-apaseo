@@ -11,17 +11,18 @@ const NOMBRE = { jero: 'Jero', kilan: 'Kilan', daniel: 'Daniel' };
 const ROLTXT = { admin: 'Admin', vendedor: 'Vendedor', jefe: 'Jefe' };
 const TABS = { admin: ['hoy', 'stock', 'pedidos', 'surtir', 'mas'], vendedor: ['hoy', 'stock', 'pedidos', 'surtir', 'mas'], jefe: ['hoy', 'pedidos', 'surtir', 'stock'] };
 const VISTAS = [['admin', 'Jero'], ['vendedor', 'Kilan'], ['jefe', 'Daniel']];
-const CATS = ['Tenis', 'Chamarras', 'Gorras', 'Playeras', 'Pantalones', 'Calcetas', 'Otros'];
-const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Calcetas: ['par de calcetas', 'pares de calcetas'], Otros: ['otro', 'otros'] };
+const CATS = ['Tenis', 'Chamarras', 'Sudaderas', 'Gorras', 'Playeras', 'Pantalones', 'Calcetas', 'Otros'];
+const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Sudaderas: ['sudadera', 'sudaderas'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Calcetas: ['par de calcetas', 'pares de calcetas'], Otros: ['otro', 'otros'] };
 const PRESETS = {
   Tenis: Array.from({ length: 19 }, (_, i) => String(20 + i / 2)), // 20, 20.5 … 29
   Ropa: ['S', 'M', 'L', 'XL'],
   Chamarras: ['CH', 'M', 'G', 'XG', '2XL'],
+  Sudaderas: ['CH', 'M', 'G', 'XG', '2XL'],
   Pantalones: Array.from({ length: 11 }, (_, i) => String(28 + i)), // 28 … 38
   Gorras: ['Ajustable']
 };
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
-const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
+const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Sudaderas: 'Sudaderas', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
 const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
 const LETRAS = ['XS', 'CH', 'S', 'M', 'G', 'L', 'XG', 'XL', '2XL', 'XXL', '3XL', 'Ajustable'];
 // Números de menor a mayor, luego letras en su orden, luego lo demás.
@@ -67,7 +68,7 @@ function euACm(txt, marca) {
 function euInfo(t, marca) {
   const { t: tb, aprox } = tablaEU(marca), ap = aprox ? '≈ ' : '';
   if (esEU(t)) { const cm = euACm(t, marca); return { u: 'EU', eq: cm ? `${ap}${cm} cm` : '' }; }
-  const n = Number(String(t).trim().replace(',', '.')); if (!n) return { u: String(t).trim() ? '' : 'cm', eq: '' };
+  const n = Number(String(t).trim().replace(',', '.')); if (!n) return { u: '', eq: '' };
   return { u: 'cm', eq: tb[n] ? `${ap}EU ${tb[n]}` : '' };
 }
 const TABLAS_EU = [['Nike', 'Nike / Jordan'], ['Adidas', 'Adidas'], ['New Balance', 'New Balance'], ['Converse', 'Converse'], ['On Cloud', 'On Cloud'], ['', 'Otras']];
@@ -93,7 +94,7 @@ function presetDe(key) {
   if (key === 'Tenis' || key === 'Pantalones') return [...base, ...ex].sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999) || a.localeCompare(b));
   return [...base, ...ex];
 }
-const CAT1 = { Tenis: 'Tenis', Chamarras: 'Chamarra', Gorras: 'Gorra', Playeras: 'Playera', Pantalones: 'Pantalón', Calcetas: 'Calcetas', Otros: 'Otro' };
+const CAT1 = { Tenis: 'Tenis', Chamarras: 'Chamarra', Sudaderas: 'Sudadera', Gorras: 'Gorra', Playeras: 'Playera', Pantalones: 'Pantalón', Calcetas: 'Calcetas', Otros: 'Otro' };
 const PROMOS_INI = [
   { id: 'p1', nombre: 'Tenis + Chamarra', precio: 1200, partes: ['Tenis', 'Chamarras'], activa: true },
   { id: 'p2', nombre: 'Tenis + Calcetas', precio: 1099, partes: ['Tenis', 'Calcetas'], activa: true },
@@ -954,10 +955,12 @@ function sheetResurtir(id) {
 
 /* ---------- alta / edición de producto (admin) ---------- */
 /* Fila de talla con − cantidad + (el número de en medio se puede escribir). */
+// Ancho del campo según lo escrito, para que número y unidad queden centrados juntos.
+const anchoT = t => String(t).length || 10;
 // eu: solo en tenis, { u: 'cm', eq: 'EU 41' } para mostrar la unidad y su equivalencia.
 function qtyRow(t, n, i, label = 'Piezas', quitar = false, eu = null) {
-  const inp = `<input class="inp tl-in" value="${esc(t)}" data-i="${i}" data-k="t" placeholder="${eu ? '26 o EU 41' : 'Talla'}" aria-label="Talla">`;
-  return `<div class="trow">${eu ? `<div class="tleu">${inp}<span class="tlu" data-u="${i}">${eu.u}</span><small data-eq="${i}">${eu.eq}</small></div>` : inp}
+  const inp = `<input class="${eu ? '' : 'inp '}tl-in" value="${esc(t)}"${eu ? ` style="--n:${anchoT(t)}"` : ''} data-i="${i}" data-k="t" placeholder="${eu ? '26 o EU 41' : 'Talla'}" aria-label="Talla">`;
+  return `<div class="trow">${eu ? `<label class="tleu"><span class="tlc">${inp}<span class="tlu" data-u="${i}">${eu.u}</span></span><small data-eq="${i}">${eu.eq}</small></label>` : inp}
     <div class="qty"><button type="button" class="qb" data-i="${i}" data-d="-1" aria-label="Quitar una">−</button><input class="inp num" value="${n}" inputmode="numeric" data-i="${i}" data-k="n" aria-label="${label}" title="Toca para escribir"><button type="button" class="qb plus" data-i="${i}" data-d="1" aria-label="Sumar una">+</button></div>
     ${quitar ? `<button type="button" class="x sm" data-rm="${i}" aria-label="Quitar talla">×</button>` : ''}</div>`;
 }
@@ -1015,10 +1018,10 @@ function sheetEditar(id) {
       if (e.target.dataset.k !== 't' || !esTenis() || !esEU(e.target.value)) return;
       const i = Number(e.target.dataset.i), cm = euACm(e.target.value, marcaF()); if (!cm) { toast('Esa talla EU no está en la tabla de la marca'); return; }
       toast(`EU ${String(e.target.value).trim().replace(/^eu\s*/i, '')} = ${cm} cm${rows.some((x, k) => k !== i && String(x[0]).trim() === cm) ? ' · ya estaba, se suman las piezas' : ''}`);
-      rows[i][0] = cm; e.target.value = cm; equiv(i);
+      rows[i][0] = cm; e.target.value = cm; e.target.style.setProperty('--n', anchoT(cm)); equiv(i);
     });
     bindQty(tr, rows, () => { auto = false; });
-    tr.oninput = e => { const i = e.target.dataset.i; if (i == null) return; auto = false; if (e.target.dataset.k === 't') { rows[i][0] = e.target.value; equiv(Number(i)); } else rows[i][1] = Number(e.target.value.replace(/\D/g, '')) || 0; };
+    tr.oninput = e => { const i = e.target.dataset.i; if (i == null) return; auto = false; if (e.target.dataset.k === 't') { rows[i][0] = e.target.value; e.target.style.setProperty('--n', anchoT(e.target.value)); equiv(Number(i)); } else rows[i][1] = Number(e.target.value.replace(/\D/g, '')) || 0; };
     tr.onclick = e => { const r = e.target.dataset.rm; if (r != null) { auto = false; rows.splice(r, 1); draw(); } };
     body.querySelector('[name=cat]').onchange = e => {
       body.querySelector('#cortew').hidden = e.target.value !== 'Pantalones';
