@@ -43,6 +43,47 @@ function marcaTenis(p) {
   if (m.includes('nike') || /nike|air force|air max|vapormax|shox|dunk|\bfree\b/.test(n)) return 'Nike';
   return p.marca || '';
 }
+/* ---------- tallas de tenis: EU ↔ cm (la talla mexicana es en cm) ---------- */
+// Se guardan siempre en cm; la EU solo se muestra. Salen de la guía de tallas de cada marca (el cm que viene en la caja).
+// On y los números chicos de adidas y New Balance se completan con sus guías de mujer y de niño.
+const EU_CM = {
+  Nike: { 20: '32', 20.5: '33', 21: '33.5', 21.5: '34', 22: '35', 22.5: '35.5', 23: '36', 23.5: '36.5 / 37.5', 24: '38 / 38.5', 24.5: '39', 25: '40', 25.5: '40.5', 26: '41', 26.5: '42', 27: '42.5', 27.5: '43', 28: '44', 28.5: '44.5', 29: '45', 29.5: '45.5', 30: '46' },
+  Adidas: { 20: '33', 20.5: '33.5', 21: '34', 21.5: '35', 22: '36', 22.5: '36 ⅔', 23: '37 ⅓', 23.5: '38', 24: '38 ⅔', 24.5: '39 ⅓', 25: '40', 25.5: '40 ⅔', 26: '41 ⅓', 26.5: '42', 27: '42 ⅔', 27.5: '43 ⅓', 28: '44', 28.5: '44 ⅔', 29: '45 ⅓', 29.5: '46', 30: '46 ⅔' },
+  'New Balance': { 20: '33', 20.5: '34', 21: '35', 21.5: '35.5', 22: '36', 22.5: '37', 23: '37.5', 23.5: '38', 24: '38.5', 24.5: '39.5', 25: '40', 25.5: '40.5', 26: '41.5', 26.5: '42', 27: '42.5', 27.5: '43', 28: '44', 28.5: '44.5', 29: '45', 29.5: '45.5', 30: '46.5' },
+  Converse: { 22: '35', 22.5: '36', 23: '36.5', 23.5: '37', 24: '37.5', 24.5: '38 / 39', 25: '39.5', 25.5: '40', 26: '41', 26.5: '41.5', 27: '42', 27.5: '42.5', 28: '43', 28.5: '44', 29: '44.5', 29.5: '45', 30: '46' },
+  'On Cloud': { 22: '36', 22.5: '36.5', 23: '37', 23.5: '37.5', 24: '38', 24.5: '38.5', 25: '40', 25.5: '40.5', 26: '41', 26.5: '42', 27: '42.5', 27.5: '43', 28: '44', 28.5: '44.5', 29: '45', 29.5: '46', 30: '47' }
+};
+// Marcas sin guía propia (Louis Vuitton, Louboutin, otras): se usa la de Nike y se marca como aproximada (≈).
+const tablaEU = marca => { const m = marca === 'Jordan' ? 'Nike' : marca; return EU_CM[m] ? { t: EU_CM[m], aprox: false } : { t: EU_CM.Nike, aprox: true }; };
+const euNum = x => { const m = String(x).trim().replace(',', '.').replace('⅓', ' 1/3').replace('⅔', ' 2/3').match(/^(?:eu\s*)?(\d{2}(?:\.\d+)?)(?:\s+([12])\/3)?$/i); return m ? Number(m[1]) + (m[2] ? m[2] / 3 : 0) : NaN; };
+const esEU = t => euNum(t) >= 31.5; // arriba de 31.5 ya no es talla en cm
+// De EU a cm con la tabla de la marca ('' si esa talla no existe en la marca).
+function euACm(txt, marca) {
+  const n = euNum(txt); let mejor = '', dif = .2;
+  for (const cm of Object.keys(tablaEU(marca).t).sort((a, b) => a - b)) for (const e of tablaEU(marca).t[cm].split(' / ')) { const d = Math.abs(euNum(e) - n); if (d < dif) { dif = d; mejor = cm; } }
+  return mejor;
+}
+// Lo que acompaña a la talla escrita: unidad y equivalencia.
+function euInfo(t, marca) {
+  const { t: tb, aprox } = tablaEU(marca), ap = aprox ? '≈ ' : '';
+  if (esEU(t)) { const cm = euACm(t, marca); return { u: 'EU', eq: cm ? `${ap}${cm} cm` : '' }; }
+  const n = Number(String(t).trim().replace(',', '.')); if (!n) return { u: String(t).trim() ? '' : 'cm', eq: '' };
+  return { u: 'cm', eq: tb[n] ? `${ap}EU ${tb[n]}` : '' };
+}
+const TABLAS_EU = [['Nike', 'Nike / Jordan'], ['Adidas', 'Adidas'], ['New Balance', 'New Balance'], ['Converse', 'Converse'], ['On Cloud', 'On Cloud'], ['', 'Otras']];
+function tablaEUHTML(marca) {
+  const { t, aprox } = tablaEU(marca);
+  return `${aprox ? '<p class="mute">Aproximada: esta marca no tiene guía aquí. Revisa la etiqueta.</p>' : ''}
+  <table class="teu"><thead><tr><th>Europea</th><th>Mexicana</th></tr></thead><tbody>${Object.keys(t).sort((a, b) => a - b).map(cm => `<tr><td>EU ${t[cm]}</td><td>${cm} cm</td></tr>`).join('')}</tbody></table>`;
+}
+function sheetTallasEU(marca = 'Nike') {
+  openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button>
+    <h2 class="t2">Tallas EU a cm</h2>
+    <div class="chips wrap" id="teum" role="group" aria-label="Marca">${TABLAS_EU.map(([m, n]) => `<button type="button" class="chip sm${m === marca ? ' on' : ''}" data-m="${m}">${n}</button>`).join('')}</div>
+    <div id="teub">${tablaEUHTML(marca)}</div>`, body => {
+    body.querySelector('#teum').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; body.querySelectorAll('#teum .chip').forEach(x => x.classList.toggle('on', x === b)); body.querySelector('#teub').innerHTML = tablaEUHTML(b.dataset.m); };
+  });
+}
 // Tallas base + cualquier talla nueva que ya tenga un producto de esa categoría (así una talla agregada sale en todos lados).
 function presetDe(key) {
   const base = PRESETS[key] || [];
@@ -561,6 +602,8 @@ function viewMas() {
     ${topic ? `<div class="code"><code id="topic">${esc(topic)}</code><button class="btn sm" data-act="copytopic">Copiar</button></div>
     <button class="btn ghost" data-act="probar">Probar aviso</button>` : '<p class="mute">Cargando…</p>'}
   </section>
+  <section class="glass box"><h2>Tallas de tenis</h2>
+    <button class="btn ghost" data-act="tallaseu">Tabla EU a cm</button></section>
   ${S.rol !== 'jefe' ? `
   <section class="glass box"><h2>Promociones</h2>
     <div class="plist2">${S.promos.map(x => `<div class="prow${x.activa === false ? ' off' : ''}">
@@ -635,6 +678,7 @@ document.addEventListener('click', async e => {
   else if (a === 'vista') cambiarVista(b.dataset.v);
   else if (a === 'apartadonew') sheetVenta(null, true);
   else if (a === 'vercomp') { const v = S.ventas.find(x => x.id === id); if (v && v.comprobante) sheetComprobante(v); }
+  else if (a === 'tallaseu') sheetTallasEU();
   else if (a === 'verap') sheetApartado(id);
   else if (a === 'apcobrar') sheetCobrarApartado(id);
   else if (a === 'apcancel') cancelarApartado(id);
@@ -663,7 +707,7 @@ document.addEventListener('click', async e => {
 /* ============ hoja (formularios) ============ */
 function openSheet(html, onReady) {
   const s = $('sheet'); $('sheet-body').innerHTML = html;
-  s.hidden = false; document.body.classList.add('lock');
+  s.hidden = false; document.body.classList.add('lock'); s.scrollTop = 0; $('sheet-body').scrollTop = 0;
   requestAnimationFrame(() => s.classList.add('open'));
   onReady && onReady($('sheet-body'));
 }
@@ -910,8 +954,10 @@ function sheetResurtir(id) {
 
 /* ---------- alta / edición de producto (admin) ---------- */
 /* Fila de talla con − cantidad + (el número de en medio se puede escribir). */
-function qtyRow(t, n, i, label = 'Piezas', quitar = false) {
-  return `<div class="trow"><input class="inp tl-in" value="${esc(t)}" data-i="${i}" data-k="t" placeholder="Talla" aria-label="Talla">
+// eu: solo en tenis, { u: 'cm', eq: 'EU 41' } para mostrar la unidad y su equivalencia.
+function qtyRow(t, n, i, label = 'Piezas', quitar = false, eu = null) {
+  const inp = `<input class="inp tl-in" value="${esc(t)}" data-i="${i}" data-k="t" placeholder="${eu ? '26 o EU 41' : 'Talla'}" aria-label="Talla">`;
+  return `<div class="trow">${eu ? `<div class="tleu">${inp}<span class="tlu" data-u="${i}">${eu.u}</span><small data-eq="${i}">${eu.eq}</small></div>` : inp}
     <div class="qty"><button type="button" class="qb" data-i="${i}" data-d="-1" aria-label="Quitar una">−</button><input class="inp num" value="${n}" inputmode="numeric" data-i="${i}" data-k="n" aria-label="${label}" title="Toca para escribir"><button type="button" class="qb plus" data-i="${i}" data-d="1" aria-label="Sumar una">+</button></div>
     ${quitar ? `<button type="button" class="x sm" data-rm="${i}" aria-label="Quitar talla">×</button>` : ''}</div>`;
 }
@@ -947,7 +993,8 @@ function sheetEditar(id) {
       <label>Mínimo<input class="inp" name="minimo" inputmode="numeric" value="${esc(p.minimo ?? '')}"></label></div>
       <label>Descripción<textarea class="inp" name="desc" rows="2">${esc(p.desc || '')}</textarea></label>
       <fieldset><legend>Tallas y piezas</legend>
-        <div class="chips wrap"><button type="button" class="chip sm" data-pre="Tenis">Tenis 20 a 29</button><button type="button" class="chip sm" data-pre="Pantalones">28 a 38</button><button type="button" class="chip sm" data-pre="Chamarras">CH a 2XL</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
+        <div class="chips wrap"><button type="button" class="chip sm" data-pre="Tenis">Tenis 20 a 29 cm</button><button type="button" class="chip sm" data-pre="Pantalones">28 a 38</button><button type="button" class="chip sm" data-pre="Chamarras">CH a 2XL</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
+        <details class="teud" id="teud"><summary>Ver tabla EU a cm</summary><div></div></details>
         <div id="trows"></div>
         <button type="button" class="linkbtn" id="tadd">+ Agregar talla</button>
       </fieldset>
@@ -956,19 +1003,34 @@ function sheetEditar(id) {
       <p class="mute" id="fe-msg"></p>
     </form>`, body => {
     const tr = body.querySelector('#trows');
-    const draw = () => { tr.innerHTML = rows.map(([t, n], i) => qtyRow(t, n, i)).join(''); };
+    const val = n => body.querySelector(`[name=${n}]`).value;
+    const esTenis = () => val('cat') === 'Tenis';
+    const marcaF = () => marcaTenis({ nombre: val('nombre'), marca: val('marca').trim() });
+    const tabla = () => { const d = body.querySelector('#teud'); d.hidden = !esTenis(); d.querySelector('div').innerHTML = esTenis() ? tablaEUHTML(marcaF()) : ''; };
+    const draw = () => { const eu = esTenis(), m = eu ? marcaF() : ''; tr.innerHTML = rows.map(([t, n], i) => qtyRow(t, n, i, 'Piezas', false, eu ? euInfo(t, m) : null)).join(''); tabla(); };
+    // Al escribir o cambiar de marca se actualizan las equivalencias sin redibujar (para no perder el teclado).
+    const equiv = i => { if (!esTenis()) return; const m = marcaF(); (i == null ? rows.map((_, k) => k) : [i]).forEach(k => { const x = euInfo(rows[k][0], m), u = tr.querySelector(`[data-u="${k}"]`); if (u) { u.textContent = x.u; tr.querySelector(`[data-eq="${k}"]`).textContent = x.eq; } }); if (i == null) tabla(); };
+    // Si escriben una talla europea, al salir del campo se pasa a cm.
+    tr.addEventListener('change', e => {
+      if (e.target.dataset.k !== 't' || !esTenis() || !esEU(e.target.value)) return;
+      const i = Number(e.target.dataset.i), cm = euACm(e.target.value, marcaF()); if (!cm) { toast('Esa talla EU no está en la tabla de la marca'); return; }
+      toast(`EU ${String(e.target.value).trim().replace(/^eu\s*/i, '')} = ${cm} cm${rows.some((x, k) => k !== i && String(x[0]).trim() === cm) ? ' · ya estaba, se suman las piezas' : ''}`);
+      rows[i][0] = cm; e.target.value = cm; equiv(i);
+    });
     bindQty(tr, rows, () => { auto = false; });
-    tr.oninput = e => { const i = e.target.dataset.i; if (i == null) return; auto = false; if (e.target.dataset.k === 't') rows[i][0] = e.target.value; else rows[i][1] = Number(e.target.value.replace(/\D/g, '')) || 0; };
+    tr.oninput = e => { const i = e.target.dataset.i; if (i == null) return; auto = false; if (e.target.dataset.k === 't') { rows[i][0] = e.target.value; equiv(Number(i)); } else rows[i][1] = Number(e.target.value.replace(/\D/g, '')) || 0; };
     tr.onclick = e => { const r = e.target.dataset.rm; if (r != null) { auto = false; rows.splice(r, 1); draw(); } };
     body.querySelector('[name=cat]').onchange = e => {
       body.querySelector('#cortew').hidden = e.target.value !== 'Pantalones';
       body.querySelector('#marcaw').hidden = e.target.value !== 'Tenis';
-      if (auto) { llenar(e.target.value); draw(); }
+      if (auto) llenar(e.target.value);
+      draw();
     };
     const mi = body.querySelector('[name=marca]');
-    const marcaOn = () => body.querySelectorAll('#marcas [data-m]').forEach(x => x.classList.toggle('on', norm(x.dataset.m) === norm(mi.value)));
+    const marcaOn = () => { body.querySelectorAll('#marcas [data-m]').forEach(x => x.classList.toggle('on', norm(x.dataset.m) === norm(mi.value))); equiv(); };
     body.querySelector('#marcas').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { mi.value = b.dataset.m; marcaOn(); } };
     mi.addEventListener('input', marcaOn);
+    body.querySelector('[name=nombre]').addEventListener('input', () => equiv());
     body.querySelector('#corte').onclick = e => {
       const b = e.target.closest('[data-c]'); if (!b) return;
       corte = corte === b.dataset.c ? '' : b.dataset.c;
