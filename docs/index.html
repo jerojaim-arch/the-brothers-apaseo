@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>The Brothers Apaseo el Grande</title>
 <meta name="theme-color" content="#0b0c0e">
 <link rel="manifest" href="manifest.webmanifest">
@@ -20,6 +20,8 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh;min-height:100dvh}
 body.lock{overflow:hidden}
+body.kb nav.bottom{display:none}
+body.kb .composer{bottom:0}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60vw 60vw at -10% -10%,rgba(204,88,40,.35),transparent 60%),radial-gradient(55vw 55vw at 110% 10%,rgba(36,104,126,.4),transparent 60%),radial-gradient(50vw 50vw at 50% 110%,rgba(110,80,150,.25),transparent 60%)}
 [hidden]{display:none!important}
 .glass{background:linear-gradient(155deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 60%);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:0 24px 50px -26px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.18)}
@@ -262,7 +264,7 @@ nav.bottom button[aria-current=page] svg{color:var(--acc)}
 /* hoja */
 #sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .2s}
 #sheet.open{opacity:1}
-#sheet-body{position:relative;width:min(640px,100%);max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch;background:#17191d;border:1px solid var(--line);border-radius:24px 24px 0 0;padding:18px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(30px);transition:transform .2s}
+#sheet-body{position:relative;width:min(640px,100%);max-height:calc(100vh - 64px);max-height:calc(100dvh - 64px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#17191d;border:1px solid var(--line);border-radius:24px 24px 0 0;padding:18px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(30px);transition:transform .2s}
 #sheet.open #sheet-body{transform:none}
 .x{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);font-size:24px;line-height:1;cursor:pointer;z-index:5}
 .x.sm{position:static;width:38px;height:38px;font-size:20px;flex:none}
@@ -361,6 +363,6 @@ legend{color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
 <div id="sheet" hidden role="dialog" aria-modal="true"><div id="sheet-body"></div></div>
 <div id="zoom" hidden role="dialog" aria-modal="true" aria-label="Foto en grande"><button class="zx" aria-label="Cerrar foto">×</button><img alt=""><p class="zcap"></p></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261231144917"></script>
+<script type="module" src="app.js?v=20261231161218"></script>
 </body>
 </html>

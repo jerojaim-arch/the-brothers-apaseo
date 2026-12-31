@@ -114,6 +114,7 @@ function toast(msg) {
 
 /* ============ estado ============ */
 const S = {
+  tabs: [], scrolls: {}, hojas: [], nav: { h: 0, yendo: false, t: 0 }, // ver “retroceder”
   user: null, who: '', rol: '',
   productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], apartados: [], ntfy: null, promos: [], avisosUrl: '', draft: '', soloAbiertos: false,
   dia: hoyStr(), tab: 'hoy', cat: 'Todo', q: '', pedEst: 'pendiente', surEst: 'pendiente',
@@ -235,6 +236,7 @@ function aplicarVista(v) {
   S.vista = S.realRol === 'admin' && (v === 'vendedor' || v === 'jefe') ? v : null;
   try { if (S.realRol === 'admin') { if (S.vista) sessionStorage.setItem('tb-vista', S.vista); else sessionStorage.removeItem('tb-vista'); } } catch { /* nada */ }
   S.rol = S.vista || S.realRol;
+  S.tabs = []; S.scrolls = {}; S.pedEst = 'pendiente';
   document.body.dataset.rol = S.rol;
   document.body.classList.toggle('previa', !!S.vista);
   const tabs = TABS[S.rol];
@@ -301,18 +303,122 @@ async function limpiar(q) {
     render();
   } catch (err) { toast('No se pudo: ' + (err.message || err)); }
 }
-function go(tab) {
-  if (!TABS[S.rol].includes(tab)) tab = TABS[S.rol][0];
+function go(tab, y = 0) {
+  const base = TABS[S.rol][0];
+  if (!TABS[S.rol].includes(tab)) tab = base;
+  S.scrolls[S.tab] = window.scrollY;
+  S.tabs = tab === base ? [base] : [base, ...S.tabs.filter(t => t !== tab && t !== base), tab];
   S.tab = tab;
-  if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
+  if (location.hash.slice(1) !== tab) history.replaceState({ n: S.nav.h }, '', '#' + tab);
   document.querySelectorAll('nav.bottom button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   window.scrollTo(0, 0);
   render();
+  if (y) window.scrollTo(0, y);
   if (tab === 'surtir') requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 document.querySelectorAll('nav.bottom button').forEach(b => b.onclick = () => go(b.dataset.tab));
 $('cuenta').onclick = sheetCuenta;
-window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== S.tab) go(t); });
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (S.user && t && t !== S.tab) go(t); });
+
+/* ---------- retroceder: el gesto o botón de atrás del teléfono regresa un paso en vez de salirse ---------- */
+// Lista de lo que hay abierto, de lo primero a lo último. Atrás deshace el último; con la lista vacía, sale de la app.
+function pasosAtras() {
+  if (!S.user) return [];
+  const out = [];
+  const filtros = {
+    hoy: () => { if (S.dia !== hoyStr()) out.push(() => { S.dia = hoyStr(); watchVentas(); render(); }); },
+    stock: () => {
+      if (S.soloAgot) out.push(() => { S.soloAgot = false; render(); });
+      if (S.cat !== 'Todo') out.push(() => { Object.assign(S, { cat: 'Todo', corte: '', marca: '', talla: '' }); render(); });
+      if (S.corte || S.marca) out.push(() => { S.corte = ''; S.marca = ''; render(); });
+      if (S.talla) out.push(() => { S.talla = ''; render(); });
+      if (S.q) out.push(() => { S.q = ''; render(); });
+    },
+    pedidos: () => { if (S.pedEst !== 'pendiente') out.push(() => { S.pedEst = 'pendiente'; render(); }); }
+  };
+  S.tabs.forEach((t, i) => {
+    if (i) out.push(() => { const a = S.tabs[S.tabs.length - 2]; S.tabs.pop(); go(a, S.scrolls[a] || 0); });
+    if (filtros[t]) filtros[t]();
+  });
+  if (document.querySelector('.msg.sel')) out.push(() => document.querySelectorAll('.msg.sel').forEach(x => x.classList.remove('sel')));
+  S.hojas.forEach((h, i) => {
+    out.push(cerrarHoja);
+    if (i < S.hojas.length - 1) return;
+    // Dentro de la ventana de encima: prenda elegida y pasos de una promoción.
+    const b = $('sheet-body'), pf = b.querySelector('#pf');
+    const elegidos = de => [...b.querySelectorAll('.picker[data-tocado]')].filter(x => !!x.closest('#pf') === de && !x.querySelector('.picked').hidden).forEach(x => out.push(() => x.querySelector('.chg').click()));
+    elegidos(false);
+    for (let k = pf && !pf.hidden ? Number(pf.dataset.paso) || 0 : 0; k > 0; k--) out.push(() => pf.atras());
+    elegidos(true);
+  });
+  if (!$('zoom').hidden) out.push(cerrarZoom);
+  return out;
+}
+// Cierra solo la ventana de encima; si se abrió desde otra, regresa a esa tal como estaba.
+function cerrarHoja() {
+  const h = S.hojas[S.hojas.length - 1]; if (!h) return;
+  if ((h.sucia || $('sheet-body').querySelector('#cart .citem')) && !confirm('¿Salir sin guardar?')) return;
+  if (S.hojas.length < 2) { closeSheet(); return; }
+  S.hojas.pop();
+  const prev = S.hojas[S.hojas.length - 1], b = $('sheet-body');
+  b.replaceChildren(...prev.nodos); prev.nodos = null; b.scrollTop = prev.y;
+}
+// El historial del teléfono lleva un paso por cada cosa abierta, más uno de reserva por si se cancela “¿Salir sin guardar?”.
+function sincronizarAtras() { clearTimeout(S.nav.t); S.nav.t = setTimeout(ajustarAtras, 0); }
+function ajustarAtras() {
+  const N = S.nav; if (N.yendo) return;
+  const d = pasosAtras().length, meta = d ? d + 1 : 0;
+  if (N.h > meta) {
+    N.yendo = true; history.go(meta - N.h);
+    setTimeout(() => { if (N.yendo) { N.yendo = false; sincronizarAtras(); } }, 700);
+  } else if (N.h < meta && (!navigator.userActivation || navigator.userActivation.isActive)) {
+    // Chrome ignora los pasos creados sin un toque; si no lo hay, se agregan en el siguiente.
+    while (N.h < meta) history.pushState({ n: ++N.h }, '');
+  }
+}
+window.addEventListener('popstate', e => {
+  const N = S.nav, n = e.state && typeof e.state.n === 'number' ? e.state.n : null;
+  if (n === null) { N.h++; history.replaceState({ n: N.h }, ''); return; } // enlace o aviso que cambió la dirección
+  const atras = !N.yendo && n < N.h;
+  N.h = n; N.yendo = false;
+  if (atras) { const p = pasosAtras(); if (p.length) p[p.length - 1](); }
+  if (S.user) history.replaceState({ n }, '', '#' + S.tab);
+  sincronizarAtras();
+});
+S.nav.h = history.state && typeof history.state.n === 'number' ? history.state.n : 0;
+history.replaceState({ n: S.nav.h }, '');
+document.addEventListener('click', sincronizarAtras, true);
+// Se marca lo que ya tiene datos escritos, para preguntar antes de perderlos.
+const ensuciar = e => { const h = S.hojas[S.hojas.length - 1]; if (h && !e.target.classList.contains('search')) h.sucia = true; };
+$('sheet-body').addEventListener('input', ensuciar);
+$('sheet-body').addEventListener('click', e => { if (e.target.closest('.qty button, .stepper button')) ensuciar(e); });
+
+/* ---------- teclado: que al abrirlo o quitarlo no se mueva la pantalla ---------- */
+const escribible = el => !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|range|date)$/.test(el.type)));
+{
+  const vv = window.visualViewport, raiz = document.documentElement;
+  let ancho = 0, altoV = 0, altoL = 0, abierto = false, foco = 0, t = 0;
+  document.addEventListener('focusin', () => { foco = Date.now(); });
+  const cerrado = () => {
+    if (abierto) return;
+    const el = document.activeElement;
+    // Con el teclado ya quitado el campo seguía activo, y el siguiente toque movía la pantalla.
+    if (escribible(el) && Date.now() - foco > 500) el.blur();
+    if (S.hojas.length && Math.abs(window.scrollY - S.hojas[0].fondo) > 1) window.scrollTo(0, S.hojas[0].fondo);
+  };
+  const medir = () => {
+    const h = vv.height * vv.scale, l = raiz.clientHeight;
+    if (window.innerWidth !== ancho) { ancho = window.innerWidth; altoV = altoL = 0; }
+    altoV = Math.max(altoV, h); altoL = Math.max(altoL, l);
+    const ya = altoV - h > 120 && (abierto || escribible(document.activeElement));
+    document.body.classList.toggle('kb', ya && altoL - l > 120);
+    if (ya === abierto) return;
+    abierto = ya; clearTimeout(t);
+    if (!ya) t = setTimeout(cerrado, 150);
+    else if (S.tab === 'surtir' && document.activeElement === $('cmsg') && window.scrollY + l + 520 >= document.body.scrollHeight) window.scrollTo(0, document.body.scrollHeight);
+  };
+  if (vv) { vv.addEventListener('resize', medir); medir(); }
+}
 
 function render() {
   if (!S.user) return;
@@ -322,6 +428,11 @@ function render() {
   setBadge('b-pedidos', pendP); setBadge('b-surtir', pendS + sinLeer());
   const v = $('view');
   const ci = $('cmsg'), hadFocus = ci && document.activeElement === ci;
+  // Al redibujar se conserva dónde estabas: posición, filas de filtros y el buscador si estás escribiendo.
+  const misma = v.dataset.tab === S.tab, y = window.scrollY, qa = $('q'), qf = misma && qa && document.activeElement === qa ? [qa.selectionStart, qa.selectionEnd] : null;
+  const fila = x => x.id || (x.getAttribute('aria-label') || '') + S.cat, filas = {};
+  if (misma) v.querySelectorAll('.chips.scroll').forEach(x => { filas[x.id || (x.getAttribute('aria-label') || '') + v.dataset.cat] = x.scrollLeft; });
+  v.dataset.tab = S.tab; v.dataset.cat = S.cat;
   const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 220;
   if (S.tab === 'hoy') v.innerHTML = viewHoy();
   else if (S.tab === 'stock') v.innerHTML = viewStock();
@@ -329,8 +440,12 @@ function render() {
   else if (S.tab === 'surtir') v.innerHTML = viewSurtir();
   else v.innerHTML = viewMas();
   bindView();
+  v.querySelectorAll('.chips.scroll').forEach(x => { if (filas[fila(x)]) x.scrollLeft = filas[fila(x)]; });
+  if (qf && $('q')) { $('q').focus({ preventScroll: true }); $('q').setSelectionRange(...qf); }
+  if (misma && S.tab !== 'surtir' && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+  sincronizarAtras();
   if (S.tab === 'surtir') {
-    const n = $('cmsg'); if (n && hadFocus) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    const n = $('cmsg'); if (n && hadFocus) { n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); }
     if (nearBottom) window.scrollTo(0, document.body.scrollHeight);
   }
 }
@@ -644,7 +759,7 @@ function viewMas() {
 /* ============ eventos de las vistas ============ */
 function bindView() {
   const q = $('q');
-  if (q) q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('q'); n.focus(); n.setSelectionRange(pos, pos); };
+  if (q) q.oninput = () => { S.q = q.value; render(); };
   const dia = $('dia');
   if (dia) dia.onchange = () => { if (dia.value) { S.dia = dia.value; watchVentas(); render(); } };
   const imp = $('imp');
@@ -654,7 +769,7 @@ function bindView() {
     const grow = () => { ci.style.height = 'auto'; ci.style.height = Math.min(ci.scrollHeight, 140) + 'px'; };
     ci.oninput = () => { S.draft = ci.value; grow(); };
     ci.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); enviarMensaje(); } };
-    cf.onsubmit = e => { e.preventDefault(); enviarMensaje(); ci.focus(); };
+    cf.onsubmit = e => { e.preventDefault(); enviarMensaje(); ci.focus({ preventScroll: true }); };
     grow();
   }
 }
@@ -711,16 +826,21 @@ document.addEventListener('click', async e => {
 
 /* ============ hoja (formularios) ============ */
 function openSheet(html, onReady) {
-  const s = $('sheet'); $('sheet-body').innerHTML = html;
+  const s = $('sheet'), b = $('sheet-body'), abajo = S.hojas[S.hojas.length - 1];
+  clearTimeout(S.cierre);
+  if (abajo) { abajo.y = b.scrollTop; abajo.nodos = [...b.childNodes]; b.replaceChildren(); } // se guarda para poder regresar
+  S.hojas.push({ sucia: false, y: 0, nodos: null, fondo: window.scrollY });
+  b.innerHTML = html;
   s.hidden = false; document.body.classList.add('lock'); s.scrollTop = 0; $('sheet-body').scrollTop = 0;
   requestAnimationFrame(() => s.classList.add('open'));
   onReady && onReady($('sheet-body'));
+  sincronizarAtras();
 }
 /* ---------- ver foto en grande: tocar cualquier foto de producto ---------- */
 function abrirZoom(src, cap = '') {
-  const z = $('zoom'); z.querySelector('img').src = src; z.querySelector('.zcap').textContent = cap; z.hidden = false;
+  const z = $('zoom'); z.querySelector('img').src = src; z.querySelector('.zcap').textContent = cap; z.hidden = false; sincronizarAtras();
 }
-function cerrarZoom() { const z = $('zoom'); z.hidden = true; z.querySelector('img').src = ''; }
+function cerrarZoom() { const z = $('zoom'); z.hidden = true; z.querySelector('img').src = ''; sincronizarAtras(); }
 $('zoom').addEventListener('click', cerrarZoom);
 // Se revisa antes que los demás toques: tocar la foto la amplía; tocar el resto de la fila sigue funcionando igual.
 document.addEventListener('click', e => {
@@ -748,7 +868,9 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { const el = e.target.closest && e.target.closest('.pcode'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); copiarCodigo(el); } }, true);
 function closeSheet() {
   const s = $('sheet'); s.classList.remove('open'); document.body.classList.remove('lock');
-  setTimeout(() => { s.hidden = true; $('sheet-body').innerHTML = ''; }, 200);
+  S.hojas = []; clearTimeout(S.cierre);
+  S.cierre = setTimeout(() => { s.hidden = true; $('sheet-body').innerHTML = ''; }, 200);
+  sincronizarAtras();
 }
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
@@ -798,15 +920,15 @@ function bindPicker(root, onPick, allowOther) {
     picked.innerHTML = otro
       ? `<input class="inp" name="otro" placeholder="Modelo" required><button type="button" class="linkbtn chg">Cambiar</button>`
       : `<div class="vitem">${thumb(p, 'th lg')}<div class="vt">${codeTag(p)}<b>${esc(p.nombre)}</b><small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))}${p.precio ? ' · ' + money(p.precio) : ''}</small></div></div><button type="button" class="linkbtn chg">Cambiar</button>`;
-    picked.querySelector('.chg').onclick = () => { inp.hidden = false; ul.hidden = false; if (pcs) pcs.hidden = false; picked.hidden = true; if (ob) ob.hidden = false; inp.value = ''; draw(); inp.focus(); onPick(null); };
+    picked.querySelector('.chg').onclick = () => { inp.hidden = false; ul.hidden = false; if (pcs) pcs.hidden = false; picked.hidden = true; if (ob) ob.hidden = false; inp.value = ''; delete root.dataset.tocado; draw(); onPick(null); };
     if (otro) picked.querySelector('input').focus();
     onPick(otro ? 'otro' : p);
   };
   inp.oninput = draw;
   if (pcs) pcs.onclick = e => { const b = e.target.closest('[data-fc]'); if (b) { root.dataset.fcat = b.dataset.fc; root.dataset.fsub = ''; draw(); } };
   if (psub) psub.onclick = e => { const b = e.target.closest('[data-fs]'); if (b) { root.dataset.fsub = b.dataset.fs; draw(); } };
-  ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (li) choose(S.productos.get(li.dataset.id)); };
-  const ob = root.querySelector('.other'); if (ob) ob.onclick = () => choose(null, true);
+  ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (li) { root.dataset.tocado = '1'; choose(S.productos.get(li.dataset.id)); } };
+  const ob = root.querySelector('.other'); if (ob) ob.onclick = () => { root.dataset.tocado = '1'; choose(null, true); };
   draw();
   return { choose };
 }
@@ -1272,7 +1394,8 @@ function sheetVenta(pid, comoApartado = false) {
     const drawPromo = () => {
       const { def, i } = pm, cat = def.partes[i], n = def.partes.length, ult = i === n - 1;
       let slot = { p: null, otro: false, talla: '' };
-      pf.hidden = false;
+      pf.hidden = false; pf.dataset.paso = i + 1;
+      pf.atras = () => { if (!pm) return; if (pm.i) { pm.i--; pm.sel.pop(); drawPromo(); } else salirPromo(); };
       pf.innerHTML = `
         <div class="ptag big"><b>🏷 ${esc(def.nombre || promoNombre(def.partes))}</b><b>${money(def.precio)}</b><button type="button" class="x sm" id="pmx" aria-label="Cancelar promoción">×</button></div>
         <div class="psteps">${def.partes.map((c, k) => `<span class="${k < i ? 'ok' : k === i ? 'cur' : ''}">${k < i ? '✓ ' + esc(pm.sel[k].nombre) : esc(CAT1[c] || c)}</span>`).join('')}</div>
