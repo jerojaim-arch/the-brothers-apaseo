@@ -25,10 +25,35 @@ const PRESETS = {
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Sudaderas: 'Sudaderas', Conjuntos: 'Conjuntos', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
 const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
-const LETRAS = ['XS', 'CH', 'S', 'M', 'G', 'L', 'XG', 'XL', '2XL', 'XXL', '3XL', 'Ajustable'];
+const LETRAS = ['XS', 'CH', 'S', 'M', 'G', 'L', 'XG', 'XL', '2XL', 'XXL', '3XL', '4XL', 'Ajustable', 'Unitalla'];
+// La misma talla escrita de distintas formas. Solo sirve para filtrar y buscar: cada producto conserva la suya.
+const TALLAS_IGUALES = {
+  XS: ['xs', 'xch', 'ech', 'extra chica', 'extra chico', 'extra small'],
+  CH: ['ch', 's', 'chica', 'chico', 'small'],
+  M: ['m', 'med', 'mediana', 'mediano', 'medium'],
+  G: ['g', 'l', 'gde', 'grande', 'large'],
+  XG: ['xg', 'xl', 'eg', 'extra grande', 'x grande', 'extra large'],
+  '2XL': ['2xl', 'xxl', '2xg', 'xxg', '2eg', 'doble extra grande', 'doble xl', 'extra extra grande'],
+  '3XL': ['3xl', 'xxxl', '3xg', 'xxxg', 'triple extra grande', 'triple xl'],
+  '4XL': ['4xl', 'xxxxl', '4xg'],
+  Unitalla: ['u', 'uni', 'unitalla', 'unica', 'talla unica', 'one size', 'os']
+};
+const TALLA_DE = new Map(Object.entries(TALLAS_IGUALES).flatMap(([k, l]) => l.map(x => [x, k])));
+const TALLA_TXT = { CH: 'CH / S', G: 'G / L', XG: 'XG / XL', '2XL': '2XL / XXL' };
+function tallaBase(t) {
+  const n = norm(t).trim().replace(/[.\-_]+$/, '').replace(/\s+/g, ' '), num = n.match(/^(\d{1,2}(?:[.,]\d)?)\s*(?:cm)?$/);
+  return num ? String(Number(num[1].replace(',', '.'))) : TALLA_DE.get(n) || TALLA_DE.get(n.replace(/[\s-]/g, '')) || String(t).trim();
+}
+// Separa lo buscado en palabras; "extra grande" cuenta como una sola talla.
+const FRASES = [...TALLA_DE.keys()].filter(x => x.includes(' ')).sort((a, b) => b.length - a.length);
+function palabras(q) {
+  let n = ' ' + norm(q).trim().replace(/\s+/g, ' ') + ' ';
+  for (const f of FRASES) n = n.split(` ${f} `).join(` ${f.replace(/ /g, '_')} `);
+  return n.trim().split(' ').filter(Boolean).map(w => { const t = w.replace(/_/g, ' '); return { t, talla: TALLA_DE.get(t) || (/^\d{2}([.,]5)?$/.test(t) ? tallaBase(t) : '') }; });
+}
 // Números de menor a mayor, luego letras en su orden, luego lo demás.
 function ordenTallas(ts) {
-  const k = t => { const n = parseFloat(t); if (!isNaN(n) && /^\d/.test(t)) return [0, n]; const i = LETRAS.indexOf(t); return i >= 0 ? [1, i] : [2, 0]; };
+  const k = t => { const i = LETRAS.indexOf(t); if (i >= 0) return [1, i]; const n = parseFloat(t); return !isNaN(n) && /^\d/.test(t) ? [0, n] : [2, 0]; };
   return ts.sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || a.localeCompare(b); });
 }
 const MARCAS_TENIS = ['Nike', 'Jordan', 'Adidas', 'New Balance', 'On Cloud', 'Louis Vuitton', 'Christian Louboutin', 'Converse'];
@@ -562,7 +587,9 @@ const codeTag = p => { const c = codigo(p); return c ? `<span class="pcode" role
 function matches(p, q) {
   if (!q) return true;
   const h = norm([p.nombre, marcaDe(p), p.marca, p.color, p.cat, p.corte, codigo(p)].join(' '));
-  return norm(q).split(/\s+/).every(w => h.includes(w));
+  // Una talla en letras (S, CH, XL…) busca productos con piezas en esa talla; un número busca en el nombre o en la talla.
+  const ts = tallasDe(p).filter(t => S.soloAgot || Number((p.stock || {})[t]) > 0).map(tallaBase), sueltas = h.split(' ');
+  return palabras(q).every(({ t, talla }) => (talla && ts.includes(talla)) || (talla && !/^\d/.test(t) && !t.includes(' ') ? sueltas.includes(t) : h.includes(t)));
 }
 // Lo mismo que se ve en la tarjeta: sin piezas (Agotado) o tachado.
 const esAgotado = p => !!p.tachado || stockTotal(p) === 0;
@@ -571,7 +598,7 @@ const SIN = '—';
 const FILTROS = {
   marca: { t: 'Marca', todos: 'Todas', sin: 'Sin marca', de: p => [marcaDe(p) || SIN] },
   color: { t: 'Color', todos: 'Todos', sin: 'Sin color', de: p => { const c = coloresDe(p); return c.length ? c : [SIN]; } },
-  talla: { t: 'Talla', todos: 'Todas', de: p => tallasDe(p).filter(t => Number((p.stock || {})[t]) > 0) },
+  talla: { t: 'Talla', todos: 'Todas', de: p => tallasDe(p).filter(t => Number((p.stock || {})[t]) > 0).map(tallaBase) },
   corte: { t: 'Corte', todos: 'Todos', sin: 'Sin corte', de: p => (p.cat === 'Pantalones' ? [p.corte || SIN] : []) }
 };
 const filtrosDe = () => Object.keys(FILTROS).filter(f => f !== 'corte' || S.cat === 'Pantalones');
@@ -583,7 +610,7 @@ function opcionesDe(f) {
   const vs = f === 'talla' ? ordenTallas([...m.keys()]) : [...m.keys()].sort((a, b) => k(a) - k(b) || (fijo ? 0 : m.get(b) - m.get(a)) || a.localeCompare(b));
   return vs.map(v => [v, m.get(v)]);
 }
-const textoFiltro = (f, v) => (v === SIN ? FILTROS[f].sin : f === 'talla' && S.cat === 'Tenis' && /^\d/.test(v) && !esEU(v) ? v + ' cm' : v);
+const textoFiltro = (f, v) => (v === SIN ? FILTROS[f].sin : f === 'talla' && S.cat === 'Tenis' && /^\d/.test(v) && !esEU(v) ? v + ' cm' : f === 'talla' ? TALLA_TXT[v] || v : v);
 function sheetFiltro(f) {
   const F = FILTROS[f], ops = opcionesDe(f);
   openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button><h2 class="t2">${F.t}</h2>
@@ -614,7 +641,8 @@ function viewStock() {
 }
 function cardProd(p) {
   const tl = tallasDe(p); const tot = stockTotal(p);
-  const pills = tl.map(t => [t, Number((p.stock || {})[t]) || 0]).filter(([, n]) => n > 0).map(([t, n]) => `<span class="tpill${S.talla === t ? ' on' : ''}">${esc(t)} – <b>${n}</b></span>`).join('');
+  const busca = S.q ? palabras(S.q).map(x => x.talla).filter(Boolean) : [], marcada = t => { const b = tallaBase(t); return S.talla === b || busca.includes(b); };
+  const pills = tl.map(t => [t, Number((p.stock || {})[t]) || 0]).filter(([, n]) => n > 0).map(([t, n]) => `<span class="tpill${marcada(t) ? ' on' : ''}">${esc(t)} – <b>${n}</b></span>`).join('');
   const agot = !p.tachado && !tot;
   return `<button class="card glass${p.tachado ? ' tach' : ''}${agot ? ' agot' : ''}" data-act="prod" data-id="${esc(p.id)}">
     <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
