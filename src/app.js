@@ -11,18 +11,19 @@ const NOMBRE = { jero: 'Jero', kilan: 'Kilan', daniel: 'Daniel' };
 const ROLTXT = { admin: 'Admin', vendedor: 'Vendedor', jefe: 'Jefe' };
 const TABS = { admin: ['hoy', 'stock', 'pedidos', 'surtir', 'mas'], vendedor: ['hoy', 'stock', 'pedidos', 'surtir', 'mas'], jefe: ['hoy', 'pedidos', 'surtir', 'stock'] };
 const VISTAS = [['admin', 'Jero'], ['vendedor', 'Kilan'], ['jefe', 'Daniel']];
-const CATS = ['Tenis', 'Chamarras', 'Sudaderas', 'Gorras', 'Playeras', 'Pantalones', 'Calcetas', 'Otros'];
-const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Sudaderas: ['sudadera', 'sudaderas'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Calcetas: ['par de calcetas', 'pares de calcetas'], Otros: ['otro', 'otros'] };
+const CATS = ['Tenis', 'Chamarras', 'Sudaderas', 'Conjuntos', 'Playeras', 'Pantalones', 'Gorras', 'Calcetas', 'Otros'];
+const PLURAL = { Tenis: ['par de tenis', 'pares de tenis'], Chamarras: ['chamarra', 'chamarras'], Sudaderas: ['sudadera', 'sudaderas'], Conjuntos: ['conjunto', 'conjuntos'], Gorras: ['gorra', 'gorras'], Playeras: ['playera', 'playeras'], Pantalones: ['pantalón', 'pantalones'], Calcetas: ['par de calcetas', 'pares de calcetas'], Otros: ['otro', 'otros'] };
 const PRESETS = {
   Tenis: Array.from({ length: 19 }, (_, i) => String(20 + i / 2)), // 20, 20.5 … 29
   Ropa: ['S', 'M', 'L', 'XL'],
   Chamarras: ['CH', 'M', 'G', 'XG', '2XL'],
   Sudaderas: ['CH', 'M', 'G', 'XG', '2XL'],
+  Conjuntos: ['CH', 'M', 'G', 'XG', '2XL'],
   Pantalones: Array.from({ length: 11 }, (_, i) => String(28 + i)), // 28 … 38
   Gorras: ['Ajustable']
 };
 const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
-const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Sudaderas: 'Sudaderas', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
+const PRESET_DE_CAT = { Tenis: 'Tenis', Chamarras: 'Chamarras', Sudaderas: 'Sudaderas', Conjuntos: 'Conjuntos', Playeras: 'Ropa', Gorras: 'Gorras', Pantalones: 'Pantalones' };
 const CORTES = ['Skinny', 'Slim', 'Fit', 'Recto', 'Baggy'];
 const LETRAS = ['XS', 'CH', 'S', 'M', 'G', 'L', 'XG', 'XL', '2XL', 'XXL', '3XL', 'Ajustable'];
 // Números de menor a mayor, luego letras en su orden, luego lo demás.
@@ -43,6 +44,38 @@ function marcaTenis(p) {
   if (m.includes('adidas') || /adidas|samba|superstar|campus|gazelle|sply|yeezy/.test(n)) return 'Adidas';
   if (m.includes('nike') || /nike|air force|air max|vapormax|shox|dunk|\bfree\b/.test(n)) return 'Nike';
   return p.marca || '';
+}
+/* ---------- marca y color: se escriben libre, aquí se agrupan para poder filtrar ---------- */
+const MARCAS = [['Jordan', /\bjordan\b/], ['Louis Vuitton', /\blouis\b|vuitton|\blv\b/], ['Christian Louboutin', /louboutin/], ['On Cloud', /\bon ?cloud\b/], ['New Balance', /new balance|\bnb\b/], ['Converse', /converse/],
+  ['Adidas', /adidas/], ['Nike', /\bnike\b/], ['Puma', /\bpuma\b/], ['Under Armour', /under ?armou?r/], ['Tommy Hilfiger', /\btommy\b|hilfiger/], ['Calvin Klein', /calvin|\bck\b/], ['Lacoste', /lacoste/], ["Levi's", /\blevi'?s?\b/],
+  ['Gucci', /gucci/], ['Balenciaga', /balenciaga/], ['The North Face', /north face/], ['Hugo Boss', /hugo boss|^boss$|^hugo$/], ['Ralph Lauren', /ralph|lauren/], ['New Era', /new era/], ['Essentials', /\bessentials\b|fear of god/], ['Off-White', /^off.?white$/],
+  ['Reebok', /reebok/], ['Vans', /\bvans\b/], ['Fila', /\bfila\b/], ['Champion', /\bchampion\b/], ['Lululemon', /lululemon/], ['Carhartt', /carhartt?/], ['Dior', /\bdior\b/], ['Prada', /\bprada\b/], ['Versace', /versace/], ['Burberry', /burberry/], ['Moncler', /moncler/], ['Amiri', /\bamiri\b/]];
+const marcaEn = t => { const n = norm(t).trim(); const m = n === 'on' ? ['On Cloud'] : n && MARCAS.find(([, re]) => re.test(n)); return m ? m[0] : ''; };
+// "nike", "NIKE" y "Nike " son la misma; una marca que no está en la lista se queda como la escribieron, con mayúscula inicial.
+const marcaBien = t => marcaEn(t) || String(t || '').trim().split(/\s+/).filter(Boolean).map(w => (w.length > 3 && w === w.toUpperCase() ? w.toLowerCase() : w)).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+function marcaDe(p) {
+  if (p.cat === 'Tenis') return marcaBien(marcaTenis(p));
+  if (/\bjordan\b/.test(norm(p.nombre))) return 'Jordan';
+  return marcaBien(p.marca) || marcaEn(p.nombre);
+}
+const COLORES = [['Negro', '#111', /\bnegr[oa]s?\b|\bblack\b/], ['Blanco', '#fff', /\bblanc[oa]s?\b|\bwhite\b/], ['Gris', '#8d9299', /\bgris(es)?\b|\bgr[ea]y\b|\bplomo\b|\boxford\b/], ['Azul', '#2f6fe4', /\bazul(es)?\b|\bblue\b|\bmarino\b|\bceleste\b|\bnavy\b/],
+  ['Rojo', '#e02b2b', /\broj[oa]s?\b|\bred\b/], ['Vino', '#7a1230', /\bvino\b|\bguinda\b|\btinto\b|\bborgona\b/], ['Rosa', '#ff8fb8', /\brosas?\b|\bpink\b|\bfi?ucsia\b|\brosita\b/], ['Morado', '#7d45c9', /\bmorad[oa]s?\b|\blila\b|\bpurpura\b|\bvioleta\b/],
+  ['Verde', '#2e9e55', /\bverdes?\b|\bgreen\b|\bolivo\b|\bmilitar\b/], ['Amarillo', '#ffd21f', /\bamarill[oa]s?\b|\byellow\b|\bmostaza\b/], ['Naranja', '#ff8a2b', /\bnaranjas?\b|\borange\b/], ['Café', '#7b4a2a', /\bcafes?\b|\bmarron\b|\bbrown\b|\bchocolate\b/],
+  ['Beige', '#dcc9a3', /\bbeige\b|\bcremas?\b|\bhueso\b|\barena\b|\bcamel\b|\bkhaki\b|\bcaqui\b/], ['Dorado', '#c9a227', /\bdorad[oa]s?\b|\bgold\b/], ['Plateado', '#c3c8ce', /\bplatead[oa]s?\b|\bplata\b|\bsilver\b/],
+  ['Multicolor', 'conic-gradient(#e02b2b,#ffd21f,#2e9e55,#2f6fe4,#7d45c9,#e02b2b)', /\bmulti ?color(es)?\b|\bcolores\b/]];
+const coloresEn = t => { const n = norm(t); return COLORES.filter(([, , re]) => re.test(n)).map(c => c[0]); };
+const partesColor = t => String(t || '').split(/\s*[\/,+&]\s*|\s+(?:y|con)\s+/i).map(x => x.trim()).filter(Boolean);
+// Un producto "negro con blanco" sale en los dos. Si no tiene color escrito, se busca en el nombre.
+function coloresDe(p) {
+  const c = String(p.color || '').trim(); if (!c) return coloresEn(p.nombre);
+  const l = coloresEn(c); return l.length ? l : [c[0].toUpperCase() + c.slice(1).toLowerCase()];
+}
+const punto = c => { const x = COLORES.find(k => k[0] === c); return x ? `<i class="dot" style="background:${x[1]}"></i>` : ''; };
+// Lo que quedó en Otros pero por su nombre es otra cosa, se muestra en su categoría (se guarda así al editarlo).
+function acomodar(p) {
+  if (p.cat !== 'Otros') return p;
+  const n = norm(p.nombre), c = /\bconjuntos?\b/.test(n) ? 'Conjuntos' : /\bchamarras?\b/.test(n) ? 'Chamarras' : /\bsudaderas?\b|\bhoodies?\b/.test(n) ? 'Sudaderas' : '';
+  return c ? { ...p, cat: c, deOtros: true } : p;
 }
 /* ---------- tallas de tenis: EU ↔ cm (la talla mexicana es en cm) ---------- */
 // Se guardan siempre en cm; la EU solo se muestra. Salen de la guía de tallas de cada marca (el cm que viene en la caja).
@@ -94,7 +127,7 @@ function presetDe(key) {
   if (key === 'Tenis' || key === 'Pantalones') return [...base, ...ex].sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999) || a.localeCompare(b));
   return [...base, ...ex];
 }
-const CAT1 = { Tenis: 'Tenis', Chamarras: 'Chamarra', Sudaderas: 'Sudadera', Gorras: 'Gorra', Playeras: 'Playera', Pantalones: 'Pantalón', Calcetas: 'Calcetas', Otros: 'Otro' };
+const CAT1 = { Tenis: 'Tenis', Chamarras: 'Chamarra', Sudaderas: 'Sudadera', Conjuntos: 'Conjunto', Gorras: 'Gorra', Playeras: 'Playera', Pantalones: 'Pantalón', Calcetas: 'Calcetas', Otros: 'Otro' };
 const PROMOS_INI = [
   { id: 'p1', nombre: 'Tenis + Chamarra', precio: 1200, partes: ['Tenis', 'Chamarras'], activa: true },
   { id: 'p2', nombre: 'Tenis + Calcetas', precio: 1099, partes: ['Tenis', 'Calcetas'], activa: true },
@@ -151,7 +184,7 @@ store.onUser(async u => {
   // Al cambiar de usuario no debe quedar nada del anterior: ni ventanas abiertas ni datos.
   closeSheet();
   Object.assign(S, { productos: new Map(), pedidos: [], surtir: [], chat: [], ventas: [], apartados: [], promos: [], ntfy: null, avisosUrl: '', draft: '', soloAbiertos: false,
-    q: '', soloAgot: false, cat: 'Todo', corte: '', marca: '', talla: '', ready: { productos: false, pedidos: false, surtir: false, chat: false } });
+    q: '', soloAgot: false, cat: 'Todo', corte: '', marca: '', color: '', talla: '', ready: { productos: false, pedidos: false, surtir: false, chat: false } });
   if (!u) { S.user = null; S.vista = null; try { sessionStorage.removeItem('tb-vista'); } catch { /* nada */ } showLogin(); return; }
   const who = (u.email || '').split('@')[0];
   if (!USERS[who]) { await store.logout(); showLogin('Este usuario no tiene acceso a la app.'); return; }
@@ -187,7 +220,7 @@ $('l-form').onsubmit = async e => {
 function startData() {
   let first = { pedidos: true, surtir: true };
   S.unsubs.push(store.watch('productos', list => {
-    S.productos = new Map(list.map(p => [p.id, p])); S.ready.productos = true; render();
+    S.productos = new Map(list.map(p => [p.id, acomodar(p)])); S.ready.productos = true; render();
     migrarTallasChamarras();
   }));
   S.unsubs.push(store.watch('pedidos', (list, changes) => {
@@ -253,7 +286,7 @@ function sheetCuenta() { openSheet(`<button class="x" data-act="close" aria-labe
 function migrarTallasChamarras() {
   if (S.realRol !== 'admin') return;
   S.migrados ||= new Set();
-  const ops = [...S.productos.values()].filter(p => !S.migrados.has(p.id) && p.cat === 'Chamarras' && [...tallasDe(p)].sort().join(',') === 'L,M,S,XL' && stockTotal(p) === 0)
+  const ops = [...S.productos.values()].filter(p => !S.migrados.has(p.id) && p.cat === 'Chamarras' && !p.deOtros && [...tallasDe(p)].sort().join(',') === 'L,M,S,XL' && stockTotal(p) === 0)
     .map(p => { S.migrados.add(p.id); return { op: 'update', path: 'productos', id: p.id, fields: [['tallas', PRESETS.Chamarras], ['stock', {}], ['actualizado', NOW]] }; });
   if (ops.length) store.batch(ops).catch(console.error);
 }
@@ -329,9 +362,8 @@ function pasosAtras() {
     hoy: () => { if (S.dia !== hoyStr()) out.push(() => { S.dia = hoyStr(); watchVentas(); render(); }); },
     stock: () => {
       if (S.soloAgot) out.push(() => { S.soloAgot = false; render(); });
-      if (S.cat !== 'Todo') out.push(() => { Object.assign(S, { cat: 'Todo', corte: '', marca: '', talla: '' }); render(); });
-      if (S.corte || S.marca) out.push(() => { S.corte = ''; S.marca = ''; render(); });
-      if (S.talla) out.push(() => { S.talla = ''; render(); });
+      if (S.cat !== 'Todo') out.push(() => { Object.assign(S, { cat: 'Todo', corte: '', marca: '', color: '', talla: '' }); render(); });
+      for (const f of Object.keys(FILTROS)) if (S[f]) out.push(() => { S[f] = ''; render(); });
       if (S.q) out.push(() => { S.q = ''; render(); });
     },
     pedidos: () => { if (S.pedEst !== 'pendiente') out.push(() => { S.pedEst = 'pendiente'; render(); }); }
@@ -529,39 +561,52 @@ function codigo(p) {
 const codeTag = p => { const c = codigo(p); return c ? `<span class="pcode" role="button" tabindex="0" data-code="${c}" aria-label="Copiar código ${c}">${c}</span>` : ''; };
 function matches(p, q) {
   if (!q) return true;
-  const h = norm([p.nombre, p.marca, p.color, p.cat, p.corte, codigo(p)].join(' '));
+  const h = norm([p.nombre, marcaDe(p), p.marca, p.color, p.cat, p.corte, codigo(p)].join(' '));
   return norm(q).split(/\s+/).every(w => h.includes(w));
 }
 // Lo mismo que se ve en la tarjeta: sin piezas (Agotado) o tachado.
 const esAgotado = p => !!p.tachado || stockTotal(p) === 0;
+// Filtros de Stock. Cada uno dice qué valores tiene un producto; se combinan entre sí.
+const SIN = '—';
+const FILTROS = {
+  marca: { t: 'Marca', todos: 'Todas', sin: 'Sin marca', de: p => [marcaDe(p) || SIN] },
+  color: { t: 'Color', todos: 'Todos', sin: 'Sin color', de: p => { const c = coloresDe(p); return c.length ? c : [SIN]; } },
+  talla: { t: 'Talla', todos: 'Todas', de: p => tallasDe(p).filter(t => Number((p.stock || {})[t]) > 0) },
+  corte: { t: 'Corte', todos: 'Todos', sin: 'Sin corte', de: p => (p.cat === 'Pantalones' ? [p.corte || SIN] : []) }
+};
+const filtrosDe = () => Object.keys(FILTROS).filter(f => f !== 'corte' || S.cat === 'Pantalones');
+const filtrados = (menos = '') => [...S.productos.values()].filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.soloAgot || esAgotado(p)) && Object.keys(FILTROS).every(f => f === menos || !S[f] || FILTROS[f].de(p).includes(S[f])) && matches(p, S.q));
+// Valores de un filtro con cuántos productos hay de cada uno, según los demás filtros puestos.
+function opcionesDe(f) {
+  const m = new Map(); for (const p of filtrados(f)) for (const v of new Set(FILTROS[f].de(p))) m.set(v, (m.get(v) || 0) + 1);
+  const fijo = { color: COLORES.map(c => c[0]), corte: CORTES }[f], k = v => (v === SIN ? 999 : fijo ? (fijo.indexOf(v) + 1 || 99) : 0);
+  const vs = f === 'talla' ? ordenTallas([...m.keys()]) : [...m.keys()].sort((a, b) => k(a) - k(b) || (fijo ? 0 : m.get(b) - m.get(a)) || a.localeCompare(b));
+  return vs.map(v => [v, m.get(v)]);
+}
+const textoFiltro = (f, v) => (v === SIN ? FILTROS[f].sin : f === 'talla' && S.cat === 'Tenis' && /^\d/.test(v) && !esEU(v) ? v + ' cm' : v);
+function sheetFiltro(f) {
+  const F = FILTROS[f], ops = opcionesDe(f);
+  openSheet(`<button class="x" data-act="close" aria-label="Cerrar">×</button><h2 class="t2">${F.t}</h2>
+    <div class="chips wrap fops" role="group" aria-label="${F.t}"><button type="button" class="chip${S[f] ? '' : ' on'}" data-v="">${F.todos}</button>${ops.map(([v, n]) => `<button type="button" class="chip${v === S[f] ? ' on' : ''}" data-v="${esc(v)}">${f === 'color' ? punto(v) : ''}${esc(textoFiltro(f, v))} <small>${n}</small></button>`).join('')}</div>`, body => {
+    body.querySelector('.fops').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S[f] = b.dataset.v; closeSheet(); render(); };
+  });
+}
 function viewStock() {
-  const all = [...S.productos.values()];
-  const verCortes = S.cat === 'Pantalones';
-  const cortes = verCortes ? CORTES.filter(c => all.some(p => p.cat === 'Pantalones' && p.corte === c)) : [];
-  if (!cortes.includes(S.corte)) S.corte = '';
-  const marcas = S.cat === 'Tenis' ? [...new Set(all.filter(p => p.cat === 'Tenis').map(marcaTenis).filter(Boolean))].sort((a, b) => (MARCAS_TENIS.indexOf(a) + 1 || 99) - (MARCAS_TENIS.indexOf(b) + 1 || 99) || a.localeCompare(b)) : [];
-  if (!marcas.includes(S.marca)) S.marca = '';
-  const base = all.filter(p => (S.cat === 'Todo' || p.cat === S.cat) && (!S.corte || p.corte === S.corte) && (!S.marca || marcaTenis(p) === S.marca) && (!S.soloAgot || esAgotado(p)) && matches(p, S.q));
-  // Tallas con piezas entre lo que se está viendo
-  const tallas = ordenTallas([...new Set(base.flatMap(p => tallasDe(p).filter(t => Number((p.stock || {})[t]) > 0)))]);
-  if (!tallas.includes(S.talla)) S.talla = '';
-  const list = base.filter(p => !S.talla || Number((p.stock || {})[S.talla]) > 0)
-    .sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
-  const piezas = all.reduce((a, p) => a + stockTotal(p), 0);
-  const agot = all.filter(esAgotado).length;
+  const all = [...S.productos.values()], fs = filtrosDe();
+  for (const f of Object.keys(FILTROS)) if (S[f] && (!fs.includes(f) || !filtrados(f).some(p => FILTROS[f].de(p).includes(S[f])))) S[f] = '';
+  const list = filtrados().sort((a, b) => (!!a.tachado - !!b.tachado) || CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || String(a.nombre).localeCompare(b.nombre));
+  const piezas = all.reduce((a, p) => a + stockTotal(p), 0), agot = all.filter(esAgotado).length;
+  const puesto = S.soloAgot || S.q || fs.some(f => S[f]);
   return `
-
-  ${S.rol === 'jefe' ? '' : `<div class="stats">
-    <div class="stat glass"><small>Modelos</small><strong>${all.length}</strong></div>
-    <div class="stat glass"><small>Piezas</small><strong>${piezas}</strong></div>
-    <button type="button" class="stat glass toca${S.soloAgot ? ' on' : ''}" data-act="agotados" aria-pressed="${!!S.soloAgot}"><small>Agotados ›</small><strong>${agot}</strong></button>
+  ${S.rol === 'jefe' ? '' : `<div class="ministats">
+    <div class="glass"><b>${all.length}</b> ${all.length === 1 ? 'modelo' : 'modelos'}</div>
+    <div class="glass"><b>${piezas}</b> ${piezas === 1 ? 'pieza' : 'piezas'}</div>
+    <button type="button" class="stat glass${S.soloAgot ? ' on' : ''}" data-act="agotados" aria-pressed="${!!S.soloAgot}"><b>${agot}</b> ${agot === 1 ? 'agotado' : 'agotados'} ›</button>
   </div>`}
-  ${S.soloAgot ? '<div class="solo"><b>Solo agotados</b><button type="button" class="chip sm" data-act="agotados">Ver todos</button></div>' : ''}
   <div class="tool"><input class="search" id="q" type="search" placeholder="Buscar…" value="${esc(S.q)}" aria-label="Buscar">${can.editar() ? '<button class="btn" data-act="nuevo">+ Producto</button>' : ''}</div>
   <div class="chips scroll" id="cats">${['Todo', ...CATS.filter(c => c === S.cat || all.some(p => p.cat === c && (!S.soloAgot || esAgotado(p))))].map(c => `<button class="chip sm${c === S.cat ? ' on' : ''}" data-act="cat" data-c="${c}">${c}</button>`).join('')}</div>
-  ${marcas.length > 1 ? `<div class="chips scroll cortes sub" role="group" aria-label="Marca">${['', ...marcas].map(c => `<button class="chip${c === S.marca ? ' on' : ''}" data-act="marca" data-c="${esc(c)}">${esc(c || 'Todas las marcas')}</button>`).join('')}</div>` : ''}
-  ${cortes.length ? `<div class="chips scroll cortes sub" role="group" aria-label="Corte">${['', ...cortes].map(c => `<button class="chip${c === S.corte ? ' on' : ''}" data-act="corte" data-c="${c}">${c || 'Todos los cortes'}</button>`).join('')}</div>` : ''}
-  ${tallas.length > 1 ? `<div class="chips scroll sub tallas" role="group" aria-label="Talla">${['', ...tallas].map(t => `<button class="chip${t === S.talla ? ' on' : ''}" data-act="talla" data-c="${esc(t)}">${esc(t || 'Todas las tallas')}</button>`).join('')}</div>` : ''}
+  ${all.length ? `<div class="filtros" role="group" aria-label="Filtros">${fs.map(f => `<button type="button" class="fil${S[f] ? ' on' : ''}" data-act="filtro" data-f="${f}" aria-label="${FILTROS[f].t}${S[f] ? ': ' + esc(textoFiltro(f, S[f])) : ''}">${f === 'color' && S[f] ? punto(S[f]) : ''}<span>${esc(S[f] ? textoFiltro(f, S[f]) : FILTROS[f].t)}</span><i class="fl" aria-hidden="true"></i></button>`).join('')}</div>` : ''}
+  ${puesto && all.length ? `<div class="solo"><span><b>${list.length}</b> ${list.length === 1 ? 'producto' : 'productos'}${S.soloAgot ? ' · solo agotados' : ''}</span><button type="button" class="linkbtn" data-act="limpiarf">Quitar filtros</button></div>` : ''}
   ${!S.ready.productos ? '<p class="empty">Cargando…</p>' : ''}
   ${S.ready.productos && !all.length ? '<p class="empty">Sin productos.</p>' : ''}
   <div class="grid">${list.map(cardProd).join('')}</div>
@@ -575,7 +620,7 @@ function cardProd(p) {
     <div class="ph">${p.img ? `<img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true" loading="lazy"><img src="${esc(p.img)}" alt="${esc(p.nombre)}" loading="lazy">` : '<span class="none">Sin foto</span>'}
       ${p.corte ? `<span class="ctag">${esc(p.corte)}</span>` : ''}${p.tachado ? XMARK : ''}${agot ? '<span class="agotband">Agotado</span>' : `<span class="badge${p.tachado ? ' red' : ''}">${p.tachado ? 'Tachado' : tot + (tot === 1 ? ' pz' : ' pzs')}</span>`}</div>
     <div class="body"><span class="name">${esc(p.nombre)}</span>
-      <span class="mute sm">${esc([p.cat, p.corte, p.cat === 'Tenis' ? marcaTenis(p) : p.marca, p.color].filter(Boolean).join(' · '))}</span>
+      <span class="mute sm">${esc([S.cat === 'Todo' ? p.cat : '', marcaDe(p), p.color].filter(Boolean).join(' · '))}</span>
       <span class="price">${p.precio ? money(p.precio) : 'Sin precio'}${codeTag(p)}</span>
       ${pills ? `<div class="tpills">${pills}</div>` : ''}</div>
   </button>`;
@@ -778,11 +823,10 @@ document.addEventListener('click', async e => {
   if (bub) { const m = bub.parentElement, on = !m.classList.contains('sel'); document.querySelectorAll('.msg.sel').forEach(x => x.classList.remove('sel')); m.classList.toggle('sel', on); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'cat') { S.cat = b.dataset.c; S.corte = ''; S.marca = ''; S.talla = ''; render(); }
-  else if (a === 'agotados') { S.soloAgot = !S.soloAgot; Object.assign(S, { cat: 'Todo', corte: '', marca: '', talla: '', q: '' }); render(); }
-  else if (a === 'marca') { S.marca = b.dataset.c; render(); }
-  else if (a === 'talla') { S.talla = b.dataset.c; render(); }
-  else if (a === 'corte') { S.corte = b.dataset.c; render(); }
+  if (a === 'cat') { Object.assign(S, { cat: b.dataset.c, corte: '', marca: '', color: '', talla: '' }); render(); }
+  else if (a === 'agotados') { S.soloAgot = !S.soloAgot; Object.assign(S, { cat: 'Todo', corte: '', marca: '', color: '', talla: '', q: '' }); render(); }
+  else if (a === 'filtro') sheetFiltro(b.dataset.f);
+  else if (a === 'limpiarf') { Object.assign(S, { soloAgot: false, corte: '', marca: '', color: '', talla: '', q: '' }); render(); }
   else if (a === 'dia') { const [y, m, d] = S.dia.split('-').map(Number); const nd = new Date(y, m - 1, d + Number(b.dataset.d)); if (hoyStr(nd) <= hoyStr()) { S.dia = hoyStr(nd); watchVentas(); render(); } }
   else if (a === 'prod') sheetProducto(id);
   else if (a === 'nuevo') sheetEditar(null);
@@ -889,12 +933,13 @@ function pickerHTML(name, allowOther, cat = '') {
 function bindPicker(root, onPick, allowOther) {
   const inp = root.querySelector('input'), ul = root.querySelector('.plist'), picked = root.querySelector('.picked');
   const pcs = root.querySelector('.pcats'), psub = root.querySelector('.psub');
-  // Opciones del segundo filtro: cortes en pantalones, marcas en tenis.
+  // Segundo filtro: las marcas de esa categoría, y en pantalones también el corte.
   const subOpts = cat => {
-    const ps = [...S.productos.values()].filter(p => p.cat === cat);
-    if (cat === 'Pantalones') return CORTES.filter(c => ps.some(p => p.corte === c));
-    if (cat === 'Tenis') { const m = [...new Set(ps.map(marcaTenis).filter(Boolean))]; return m.length > 1 ? m.sort((a, b) => (MARCAS_TENIS.indexOf(a) + 1 || 99) - (MARCAS_TENIS.indexOf(b) + 1 || 99)) : []; }
-    return [];
+    if (!cat) return [];
+    const ps = [...S.productos.values()].filter(p => p.cat === cat), n = {};
+    for (const p of ps) { const m = marcaDe(p); if (m) n[m] = (n[m] || 0) + 1; }
+    const ms = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+    return [...(cat === 'Pantalones' ? CORTES.filter(c => ps.some(p => p.corte === c)) : []), ...(ms.length > 1 || (ms.length && ps.some(p => !marcaDe(p))) ? ms : [])];
   };
   const draw = () => {
     const q = inp.value.trim();
@@ -909,9 +954,9 @@ function bindPicker(root, onPick, allowOther) {
     const sub = root.dataset.fsub;
     if (psub) {
       psub.hidden = !opts.length || inp.hidden;
-      psub.innerHTML = ['', ...opts].map(c => `<button type="button" class="chip${sub === c ? ' on' : ''}" data-fs="${esc(c)}">${esc(c || (cat === 'Pantalones' ? 'Todos los cortes' : 'Todas las marcas'))}</button>`).join('');
+      psub.innerHTML = ['', ...opts].map(c => `<button type="button" class="chip${sub === c ? ' on' : ''}" data-fs="${esc(c)}">${esc(c || 'Todo')}</button>`).join('');
     }
-    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && (!sub || (cat === 'Pantalones' ? p.corte === sub : marcaTenis(p) === sub)) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 60);
+    const list = [...S.productos.values()].filter(p => (!cat || p.cat === cat) && (!sub || p.corte === sub || marcaDe(p) === sub) && matches(p, q)).sort((a, b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 60);
     ul.innerHTML = list.map(p => `<li role="option" data-id="${esc(p.id)}">${thumb(p)}<span class="t">${esc(p.nombre)}<small>${esc([p.cat, p.corte, p.color].filter(Boolean).join(' · '))} · ${stockTotal(p)} pzs${p.tachado ? ' · <em class="bad">tachado</em>' : ''}</small></span><span class="pr">${p.precio ? money(p.precio) : ''}${codeTag(p)}</span></li>`).join('') || (cat && !q ? `<li class="mute">No hay ${esc((PLURAL[cat] || PLURAL.Otros)[1])} en el catálogo.</li>` : '<li class="mute">No encontré ese modelo.</li>');
   };
   const choose = (p, otro) => {
@@ -959,7 +1004,7 @@ function sheetProducto(id) {
     ${p.img ? `<div class="bigwrap${p.tachado ? ' tach' : !stockTotal(p) ? ' agot' : ''}"><img class="bgblur" src="${esc(p.img)}" alt="" aria-hidden="true"><img class="big" src="${esc(p.img)}" alt="${esc(p.nombre)}">${p.tachado ? XMARK : !stockTotal(p) ? '<span class="agotband">Agotado</span>' : ''}</div>` : ''}
     <h2 class="t2">${esc(p.nombre)}</h2>
     ${p.tachado ? `<p class="tachnote">✕ Tachado${p.tachadoPor ? ' · ' + esc(NOMBRE[p.tachadoPor] || p.tachadoPor) : ''}</p>` : ''}
-    <p class="mute">${codeTag(p)}${esc([p.cat, p.corte ? 'Corte ' + p.corte : '', p.marca, p.color].filter(Boolean).join(' · '))}</p>
+    <p class="mute">${codeTag(p)}${esc([p.cat, p.corte ? 'Corte ' + p.corte : '', marcaDe(p), p.color].filter(Boolean).join(' · '))}</p>
     <p class="price lg">${p.precio ? money(p.precio) : 'Sin precio'}${p.minimo && S.rol !== 'jefe' ? ` <small class="mute">mínimo ${money(p.minimo)}</small>` : ''}</p>
     ${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
     <h3>Stock · ${stockTotal(p)} pzs</h3>
@@ -1115,14 +1160,15 @@ function sheetEditar(id) {
       <label>Nombre<input class="inp" name="nombre" required value="${esc(p.nombre || '')}" ></label>
       <div class="two"><label>Tipo<select class="inp" name="cat">${CATS.map(c => `<option${c === p.cat ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
       <label>Marca<input class="inp" name="marca" value="${esc(p.marca || '')}"></label></div>
-      <div id="marcaw" ${p.cat === 'Tenis' ? '' : 'hidden'}><div class="chips wrap" id="marcas">${MARCAS_TENIS.map(m => `<button type="button" class="chip sm${norm(p.marca || '') === norm(m) ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
+      <div class="chips scroll opts" id="marcas" role="group" aria-label="Elegir marca"></div>
       <div id="cortew" ${p.cat === 'Pantalones' ? '' : 'hidden'}><label>Corte</label><div class="chips wrap" id="corte">${CORTES.map(c => `<button type="button" class="chip${c === corte ? ' on' : ''}" data-c="${c}">${c}</button>`).join('')}</div></div>
-      <label>Color<input class="inp" name="color" value="${esc(p.color || '')}"></label>
+      <label>Color<input class="inp" name="color" value="${esc(p.color || '')}" placeholder="Elige abajo o escribe otro"></label>
+      <div class="chips scroll opts" id="colores" role="group" aria-label="Elegir color"></div>
       <div class="two"><label>Precio<input class="inp" name="precio" inputmode="numeric" value="${esc(p.precio ?? '')}"></label>
       <label>Mínimo<input class="inp" name="minimo" inputmode="numeric" value="${esc(p.minimo ?? '')}"></label></div>
       <label>Descripción<textarea class="inp" name="desc" rows="2">${esc(p.desc || '')}</textarea></label>
       <fieldset><legend>Tallas y piezas</legend>
-        <div class="chips wrap"><button type="button" class="chip sm" data-pre="Tenis">Tenis 20 a 29 cm</button><button type="button" class="chip sm" data-pre="Pantalones">28 a 38</button><button type="button" class="chip sm" data-pre="Chamarras">CH a 2XL</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
+        <div class="chips scroll opts"><button type="button" class="chip sm" data-pre="Tenis">Tenis 20 a 29 cm</button><button type="button" class="chip sm" data-pre="Pantalones">28 a 38</button><button type="button" class="chip sm" data-pre="Chamarras">CH a 2XL</button><button type="button" class="chip sm" data-pre="Ropa">S M L XL</button><button type="button" class="chip sm" data-pre="Gorras">Ajustable</button></div>
         <details class="teud" id="teud"><summary>Ver tabla EU a cm</summary><div></div></details>
         <div id="trows"></div>
         <button type="button" class="linkbtn" id="tadd">+ Agregar talla</button>
@@ -1151,13 +1197,34 @@ function sheetEditar(id) {
     tr.onclick = e => { const r = e.target.dataset.rm; if (r != null) { auto = false; rows.splice(r, 1); draw(); } };
     body.querySelector('[name=cat]').onchange = e => {
       body.querySelector('#cortew').hidden = e.target.value !== 'Pantalones';
-      body.querySelector('#marcaw').hidden = e.target.value !== 'Tenis';
+      dibMarcas();
       if (auto) llenar(e.target.value);
       draw();
     };
     const mi = body.querySelector('[name=marca]');
-    const marcaOn = () => { body.querySelectorAll('#marcas [data-m]').forEach(x => x.classList.toggle('on', norm(x.dataset.m) === norm(mi.value))); equiv(); };
-    body.querySelector('#marcas').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { mi.value = b.dataset.m; marcaOn(); } };
+    // Marcas para elegir: primero las que ya usas en esa categoría, luego las de las demás.
+    const dibMarcas = () => {
+      const cat = val('cat'), n = {};
+      for (const x of S.productos.values()) { const m = marcaDe(x); if (m) n[m] = (n[m] || 0) + (x.cat === cat ? 1000 : 1); }
+      const base = cat === 'Tenis' ? MARCAS_TENIS : ['Nike', 'Jordan', 'Adidas'], usadas = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+      const ya = marcaBien(mi.value), l = [...new Set([...(ya && n[ya] ? [ya] : []), ...usadas.filter(m => n[m] >= 1000), ...base, ...(cat === 'Tenis' ? [] : usadas)])].slice(0, 16);
+      body.querySelector('#marcas').innerHTML = l.map(m => `<button type="button" class="chip sm" data-m="${esc(m)}">${esc(m)}</button>`).join(''); marcaOn(); verElegido(body.querySelector('#marcas'));
+    };
+    const verElegido = fila => { const x = fila.querySelector('.on'); fila.scrollLeft = x ? x.offsetLeft - fila.offsetLeft - 8 : 0; };
+    const marcaOn = () => { const v = marcaBien(mi.value); body.querySelectorAll('#marcas [data-m]').forEach(x => x.classList.toggle('on', x.dataset.m === v)); equiv(); };
+    body.querySelector('#marcas').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { mi.value = marcaBien(mi.value) === b.dataset.m ? '' : b.dataset.m; marcaOn(); ensuciar(e); } };
+    // Colores: se pueden juntar varios; los que escribas quedan después como opción.
+    const ci = body.querySelector('[name=color]'), cs = body.querySelector('#colores');
+    const otros = [...new Set([...S.productos.values()].filter(x => x.color).flatMap(coloresDe))].filter(c => !COLORES.some(k => k[0] === c)).sort();
+    cs.innerHTML = [...COLORES.map(c => c[0]), ...otros].map(c => `<button type="button" class="chip sm" data-k="${esc(c)}">${punto(c)}${esc(c)}</button>`).join('');
+    const colorDe = t => coloresDe({ color: t });
+    const colorOn = () => { const v = ci.value.trim() ? partesColor(ci.value).flatMap(colorDe) : []; cs.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', v.includes(x.dataset.k))); };
+    cs.onclick = e => {
+      const b = e.target.closest('[data-k]'); if (!b) return; const c = b.dataset.k, l = partesColor(ci.value);
+      ci.value = (b.classList.contains('on') ? l.filter(x => !colorDe(x).includes(c)) : [...l, c]).join(' / '); colorOn(); ensuciar(e);
+    };
+    ci.addEventListener('input', colorOn); colorOn(); dibMarcas();
+    verElegido(cs); verElegido(body.querySelector('#marcas'));
     mi.addEventListener('input', marcaOn);
     body.querySelector('[name=nombre]').addEventListener('input', () => equiv());
     body.querySelector('#corte').onclick = e => {
@@ -1183,7 +1250,7 @@ function sheetEditar(id) {
       const clean = rows.map(([t, n]) => [String(t).trim(), Number(n) || 0]).filter(([t]) => t);
       const stock = {}; clean.forEach(([t, n]) => stock[t] = (stock[t] || 0) + n);
       const data = {
-        nombre: fd.get('nombre').trim(), cat: fd.get('cat'), marca: fd.get('marca').trim(), color: fd.get('color').trim(),
+        nombre: fd.get('nombre').trim(), cat: fd.get('cat'), marca: marcaBien(fd.get('marca')), color: fd.get('color').trim(),
         precio: Number(String(fd.get('precio')).replace(/\D/g, '')) || 0, minimo: Number(String(fd.get('minimo')).replace(/\D/g, '')) || 0,
         desc: fd.get('desc').trim(), tallas: [...new Set(clean.map(r => r[0]))], stock, img, actualizado: NOW,
         corte: fd.get('cat') === 'Pantalones' ? corte : '', tachado: !!p.tachado, tachadoPor: p.tachadoPor || ''
